@@ -3,3 +3,4 @@ tests/fonts/node_modules/
 tests/fonts/package-lock.json
 __pycache__/
 .DS_Store
+.venv/
