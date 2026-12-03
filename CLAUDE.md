@@ -118,7 +118,9 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   untested by a listener.
 - **Safari and iOS.** Everything ran in Chrome. Unknowns: the ringer switch (the page requests
   `navigator.audioSession.type = 'playback'`), performance with many oscillators, touch feel.
-- **Suspension.** Inside the Claude app the audio stopped by itself after a few minutes and came
+- **Suspension: not seen on Pages.** On 2026-12-03 the owner played the Pages build on his phone
+  for about 25 minutes, including with the screen locked, and the audio kept going. Kept here for
+  history: inside the Claude app the audio stopped by itself after a few minutes and came
   back with Resume. The owner believes it was the host frame, not screen lock. Check whether it
   happens on Pages; if it does, try resuming automatically on `statechange` and `visibilitychange`
   before falling back to the button.
