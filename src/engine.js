@@ -54,13 +54,41 @@ function advance(st, drift, D, mode, holdNotes) {
   return x;
 }
 
+// Breathe: the pulse eases down as the voices come together and picks up as they part. Pitch is left alone.
+// Closeness is 1 at unison and falls to 0 once a pair is BREATH_W notes apart; with several voices it is the mean over pairs.
+const BREATH_MAX = 0.5, BREATH_W = 2, BREATH_TC = 1.5;
+function closeness(leads, Ne) {
+  const n = leads.length;
+  if (n < 2) return 0;
+  const w = Math.min(BREATH_W, Ne / 2);
+  let sum = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    let d = (leads[j] - leads[i]) % Ne;
+    if (d < 0) d += Ne;
+    if (d > Ne / 2) d = Ne - d;
+    if (d < w) sum += 0.5 * (1 + Math.cos((Math.PI * d) / w));
+  }
+  return sum / ((n * (n - 1)) / 2);
+}
+// The breath is a warp from score time (what advance() counts in) to clock time. It is stepped from one onset to the
+// next in score order, so it depends only on the notes and never on when the scheduler happened to run.
+function breathTo(b, s, target, amt) {
+  const ds = s - b.s;
+  if (ds > 0) {
+    b.t += ds * b.m; b.s = s;
+    b.c += (target() - b.c) * (1 - Math.exp(-ds / BREATH_TC));
+    b.m = 1 / (1 - amt * b.c);
+  }
+  return b.t;
+}
+
 const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, tone: 0, strike: 'soft', decay: 0.85, send: 0, mute: false, solo: false }, o);
 const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, tone: 0, strike: 'bell', decay: 0.7, send: 0.35 }, o);
 
 const PRESETS = {
   // Phase, as c03 wrote it: eight notes of D major pentatonic, one steady voice, one gaining a note every 20 s.
   classic: {
-    tempo: 160, root: 62, scale: 'majPent', pattern: [0, 3, 5, 2, 4, 1, 6, 3], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false,
+    tempo: 160, root: 62, scale: 'majPent', pattern: [0, 3, 5, 2, 4, 1, 6, 3], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
       V({ on: true, drift: 0, pan: -0.45, strike: 'soft' }),
       V({ on: true, drift: 20, pan: 0.45, strike: 'glass' }),
@@ -71,7 +99,7 @@ const PRESETS = {
     master: { level: 20 * Math.log10(0.7), roomSize: 2.4, roomDamp: 0.5 },
   },
   tide: {
-    tempo: 96, root: 57, scale: 'minPent', pattern: [0, 3, 5, 2, 4, 7, 3, 6, 2, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false,
+    tempo: 96, root: 57, scale: 'minPent', pattern: [0, 3, 5, 2, 4, 7, 3, 6, 2, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
       V({ on: true, drift: 0, pan: -0.35, level: -2, tone: 0.2, strike: 'soft', decay: 1.9, send: 0.5 }),
       V({ on: true, drift: 36, pan: 0.35, level: -2, tone: 0.27, strike: 'glass', decay: 1.9, send: 0.5 }),
@@ -82,7 +110,7 @@ const PRESETS = {
     master: { level: -3, roomSize: 3.8, roomDamp: 0.55 },
   },
   stair: {
-    tempo: 144, root: 62, scale: 'sus', pattern: [0, 2, 4, null, 3, 5, 2, null, 4, 1, 3, 6], mode: 'step', holdRounds: 4, varispeed: 0, tape: false,
+    tempo: 144, root: 62, scale: 'sus', pattern: [0, 2, 4, null, 3, 5, 2, null, 4, 1, 3, 6], mode: 'step', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
       V({ on: true, drift: 0, pan: -0.6, level: 0, tone: 0.33, strike: 'wood', decay: 0.42, send: 0.45 }),
       V({ on: true, drift: 12, pan: 0, level: 0, tone: 0.2, strike: 'glass', decay: 0.5, send: 0.45 }),
@@ -93,7 +121,7 @@ const PRESETS = {
     master: { level: 0, roomSize: 1.6, roomDamp: 0.4 },
   },
   engine: {
-    tempo: 184, root: 57, scale: 'dorian', pattern: [0, 4, 2, 7, 4, 6], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false,
+    tempo: 184, root: 57, scale: 'dorian', pattern: [0, 4, 2, 7, 4, 6], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
       V({ on: true, drift: 0, oct: -1, pan: -0.7, level: 0, tone: 0.6, strike: 'wood', decay: 0.22, send: 0.3 }),
       V({ on: true, drift: 16, pan: -0.25, level: -2, tone: 0.73, strike: 'wood', decay: 0.2, send: 0.3 }),
@@ -105,7 +133,7 @@ const PRESETS = {
   },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {
-    tempo: 132, root: 62, scale: 'majPent', pattern: [0, 2, 4, 3, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: -3, tape: true,
+    tempo: 132, root: 62, scale: 'majPent', pattern: [0, 2, 4, 3, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: -3, tape: true, breathe: 0,
     voices: [
       V({ on: true, drift: 0, pan: -0.5, level: 0, tone: 0.13, strike: 'soft', decay: 1.4, send: 0.45 }),
       V({ on: true, drift: 24, pan: 0.5, level: 0, tone: 0.13, strike: 'glass', decay: 1.4, send: 0.45 }),
@@ -133,7 +161,7 @@ function mutate(P, path, val) {
   P[p[0]] = val;
   return { g: 'g', k: p[0] };
 }
-function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; }
+function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; }
 // tape speed as a ratio: varispeed is kept in semitones, so 0 is exactly 1
 const speedOf = (P) => Math.pow(2, (P.varispeed || 0) / 12);
 const noteLen = (P) => 30 / (P.tempo * speedOf(P));
@@ -147,7 +175,10 @@ function createEngine(ctx, dest, opt) {
   const lookFn = opt.look || function () { return 0.15; };
   const TC = 0.02, CAP = opt.maxOsc || MAX_OSC;
   const S = { started: false, rev: 0, maxOsc: 0, stolen: 0, roomDirty: false, roomAt: -1, speedOn: false, speedAt: -10 };
-  const R = [0, 1, 2, 3].map(() => ({ next: 0, idx: 0, lead: 0, target: 1, holdLeft: 0, cur: noteLen(P) }));
+  const R = [0, 1, 2, 3].map(() => ({ next: 0, idx: 0, lead: 0, target: 1, holdLeft: 0, cur: noteLen(P), sn: 0 }));
+  // breath: s is score time and t clock time at the last onset, m the current stretch, c the smoothed closeness
+  const B = { on: false, s: 0, t: 0, m: 1, c: 0 };
+  const breathAmt = () => clamp(P.breathe || 0, 0, BREATH_MAX);
   const live = [], pending = [], retire = [], waves = [];
 
   const mix = ctx.createGain(), pre = ctx.createGain(), mf = ctx.createGain();
@@ -347,10 +378,38 @@ function createEngine(ctx, dest, opt) {
     }
   }
 
+  const liveLeads = () => { const a = []; for (let i = 0; i < 4; i++) if (feeds(i)) a.push(R[i].lead); return a; };
+  const liveClose = () => closeness(liveLeads(), period(P.pattern));
+  function breathStart() {
+    let t0 = Infinity;
+    for (let i = 0; i < 4; i++) if (P.voices[i].on && R[i].next < t0) t0 = R[i].next;
+    for (const r of R) r.sn = r.next - t0;
+    B.on = true; B.s = 0; B.t = t0; B.c = liveClose(); B.m = 1 / (1 - breathAmt() * B.c);
+  }
+  // With Breathe up, notes are taken in score order across the voices and each is placed on the clock through the warp.
+  function scheduleBreath(ahead, D, hold) {
+    const amt = breathAmt();
+    for (;;) {
+      let i = -1;
+      for (let q = 0; q < 4; q++) if (P.voices[q].on && (i < 0 || R[q].sn < R[i].sn)) i = q;
+      if (i < 0) break;
+      const st = R[i];
+      if (B.t + (st.sn - B.s) * B.m >= ahead) break;
+      const t = breathTo(B, st.sn, liveClose, amt);
+      const x = advance(st, P.voices[i].drift, D, P.mode, hold);
+      fire(i, t, st.idx, D / x);
+      st.idx++;
+      st.sn += x;
+    }
+    for (const r of R) r.next = B.t + (r.sn - B.s) * B.m;
+  }
+
   function schedule(now) {
     if (!S.started) return;
     const ahead = now + lookFn(), D = noteLen(P), hold = P.holdRounds * P.pattern.length;
-    for (let i = 0; i < 4; i++) {
+    if (breathAmt() > 0) { if (!B.on) breathStart(); scheduleBreath(ahead, D, hold); }
+    else B.on = false;
+    if (!B.on) for (let i = 0; i < 4; i++) {
       const pv = P.voices[i];
       if (!pv.on) continue;
       const st = R[i];
@@ -371,11 +430,11 @@ function createEngine(ctx, dest, opt) {
   function realign(now, fromTop) {
     const t0 = now + 0.1, base = fromTop ? 0 : R[0].idx, N = P.pattern.length;
     for (const r of R) { r.next = t0; r.idx = base; r.lead = 0; r.target = 1; r.holdLeft = P.mode === 'step' ? P.holdRounds * N : 0; r.cur = noteLen(P); }
-    pending.length = 0; S.started = true; S.rev++;
+    B.on = false; pending.length = 0; S.started = true; S.rev++;
   }
   function join(i) {
     const a = R[0], r = R[i];
-    r.next = a.next; r.idx = a.idx; r.lead = a.lead; r.target = Math.floor(a.lead + 1e-9) + 1; r.holdLeft = 0; r.cur = a.cur;
+    r.next = a.next; r.idx = a.idx; r.lead = a.lead; r.target = Math.floor(a.lead + 1e-9) + 1; r.holdLeft = 0; r.cur = a.cur; r.sn = a.sn;
   }
 
   function set(path, val, when) {
@@ -400,6 +459,7 @@ function createEngine(ctx, dest, opt) {
     const ids = [];
     for (let i = 0; i < 4; i++) if (feeds(i)) ids.push(i);
     if (ids.length < 2) return null;
+    if (B.on) return predictBreath(ids, limit || 7200);
     const D = noteLen(P), N = P.pattern.length, Ne = period(P.pattern), hold = P.holdRounds * N, eps = 0.03;
     const sim = ids.map((i) => ({ next: R[i].next, idx: R[i].idx, lead: R[i].lead, target: R[i].target, holdLeft: R[i].holdLeft, cur: R[i].cur, drift: P.voices[i].drift }));
     const a = sim[0], end = a.next + (limit || 7200);
@@ -421,16 +481,45 @@ function createEngine(ctx, dest, opt) {
     return inAt >= 0 ? { start: inAt, mid: inAt } : null;
   }
 
+  // The same forecast with Breathe up: every voice that is on is run forward in score order through a copy of the warp.
+  function predictBreath(ids, limit) {
+    const D = noteLen(P), N = P.pattern.length, Ne = period(P.pattern), hold = P.holdRounds * N, eps = 0.03, amt = breathAmt();
+    const b = { s: B.s, t: B.t, m: B.m, c: B.c }, sim = [];
+    for (let i = 0; i < 4; i++) if (P.voices[i].on) sim.push({ i, sn: R[i].sn, idx: R[i].idx, lead: R[i].lead, target: R[i].target, holdLeft: R[i].holdLeft, cur: R[i].cur, drift: P.voices[i].drift, feed: ids.indexOf(i) >= 0 });
+    const fed = sim.filter((s) => s.feed), a = fed[0], end = b.t + limit;
+    const close = () => closeness(fed.map((s) => s.lead), Ne);
+    let inAt = -1, wasIn = true;
+    for (;;) {
+      let e = sim[0];
+      for (const s of sim) if (s.sn < e.sn) e = s;
+      const T = e.sn, t = breathTo(b, T, close, amt);
+      if (t >= end) break;
+      if (e === a) {
+        let ok = true;
+        for (let j = 1; j < fed.length; j++) {
+          const s = fed[j];
+          let rel = ((s.sn <= T ? s.idx : s.idx - 1 + (T - (s.sn - s.cur)) / s.cur) - a.idx) % Ne;
+          if (rel < 0) rel += Ne;
+          if (rel > eps && rel < Ne - eps) ok = false;
+        }
+        if (ok && !wasIn && inAt < 0) inAt = t;
+        if (!ok) { if (inAt >= 0) return { start: inAt, mid: (inAt + t) / 2 }; wasIn = false; }
+      }
+      e.idx++; e.sn += advance(e, e.drift, D, P.mode, hold);
+    }
+    return inAt >= 0 ? { start: inAt, mid: inAt } : null;
+  }
+
   function audition(midi) { play(strips[0], ctx.currentTime + 0.01, midi + 12 * P.voices[0].oct, P.voices[0], 0); }
   function stats(now) { const red = comp.reduction; return { osc: oscAt(now), maxOsc: S.maxOsc, stolen: S.stolen, gr: typeof red === 'number' ? red : (red && red.value) || 0 }; }
 
   refresh(0, true);
   if (roomWanted()) roomBuild(0);
 
-  return { P, R, S, strips, nodes: { mix, pre, comp, trim, out: clip, outMeter }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
+  return { P, R, S, B, stretch: () => (B.on ? B.m : 1), strips, nodes: { mix, pre, comp, trim, out: clip, outMeter }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
     start(now) { realign(now, true); } };
 }
 
-window.PhaseDesk = { createEngine, PRESETS, SCALES, STRIKES, MAX_OSC, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen };
+window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen };
 if (!document.getElementById('ring')) return;
 

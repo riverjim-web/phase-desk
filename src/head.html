@@ -273,6 +273,7 @@ footer { font: 400 0.8rem var(--font-typed); color: var(--muted); }
       <div class="dials">
         <div class="cell big"><div class="knob" id="tempo" aria-labelledby="lg-tempo"></div><span class="lg" id="lg-tempo">Tempo</span><output id="tempoOut" for="tempo"></output></div>
         <div class="cell big"><div class="knob" id="speed" aria-labelledby="lg-speed"></div><span class="lg" id="lg-speed">Varispeed</span><output id="speedOut" for="speed"></output></div>
+        <div class="cell big"><div class="knob" id="breathe" aria-labelledby="lg-breathe"></div><span class="lg" id="lg-breathe">Breathe</span><output id="breatheOut" for="breathe"></output></div>
         <div class="cell sw">
           <button class="key" id="tape" type="button" aria-pressed="false"><i class="lamp"></i><span>Tape</span></button>
           <span class="hint" id="tapeHint">drift leaves pitch alone</span>
@@ -355,6 +356,7 @@ footer { font: 400 0.8rem var(--font-typed); color: var(--muted); }
     <p>The reel is the score. Each cream mark on the tape is one step, and its distance from the hub is its pitch. Tap a mark to select it, then drag it outward to raise it or inward to lower it. Pull it past the lowest pitch and it becomes a rest. An edit reaches each voice when that voice next arrives at the step, so you hear it once per voice.</p>
     <p>The desk mixes the voices. Tap a name on the tape strip to bring up that channel's knobs, and tap a blank panel to add a voice. Turn a knob by dragging up or down on it. Double-tap any knob or fader to reset it. The result channel picks out notes where voices coincide.</p>
     <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
+    <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
   </section>
   <footer>Phase Desk · built with Claude · December 2026</footer>

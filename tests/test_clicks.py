@@ -35,6 +35,7 @@ MASTER = {
     "master.roomDamp": lambda p: round(p * 20) / 20,
     "tempo": lambda p: round(80 + 128 * p),
     "varispeed": lambda p: 0 if abs(-12 + 19 * p) < 0.25 else round(-12 + 19 * p, 1),
+    "breathe": lambda p: round(0.5 * p, 2),
 }
 
 

@@ -16,6 +16,8 @@ back around to unison.
 - **Varispeed** is a tape machine's speed control: tempo and pitch move together.
 - **Tape** makes each drifting voice sharp by exactly the amount it runs fast, the way two tape
   machines phase.
+- **Breathe** slows the pulse as the voices come together and lets it pick up as they part. Tempo
+  only: the pitch stays put.
 - **Result** is a resulting-pattern channel: it doubles notes where voices coincide.
 
 ## Building and testing

@@ -25,7 +25,7 @@ Edit `src/`, then run `python3 build.py`. Never edit `index.html` by hand.
 
 **One patch.** Everything the instrument is lives in one JSON object: `tempo`, `root`, `scale`,
 `pattern` (scale degrees, `null` for a rest), `mode` (`gradual` or `step`), `holdRounds`,
-`varispeed` (semitones), `tape` (bool), `voices[4]`, `result`, `master`. `mutate(P, path, val)`
+`varispeed` (semitones), `tape` (bool), `breathe` (0 to 0.5), `voices[4]`, `result`, `master`. `mutate(P, path, val)`
 changes the patch only. `engine.set(path, val, when)` is `mutate` plus the audio side effects.
 The interface calls `setParam(path, val)`, which uses the engine once audio exists.
 
@@ -46,6 +46,15 @@ moving. Changes are scheduled at `now + lookahead` so pitch moves when the tempo
 
 **Tape.** When on, each note of a drifting voice is detuned by `1200 * log2(D / interval)`: sharp
 by exactly the ratio it runs fast. In step-and-hold the detune is zero during holds.
+
+**Breathe.** With `breathe` above zero the pulse slows near unison: tempo is multiplied by
+`1 - breathe * c`, where `c` is closeness, 1 at unison and 0 once a pair of voices is 2 notes apart
+(raised cosine, mean over pairs of audible voices, smoothed with a 1.5 s time constant). Pitch and
+envelopes are untouched. `advance()` still counts in unwarped score time; `scheduleBreath()` takes
+notes in score order across the voices and places each on the clock through `breathTo()`, a warp
+stepped from onset to onset, so the result never depends on when the scheduler ran. The warp slows
+the drift along with the pulse, so voices linger near unison. `predictBreath()` runs the same warp
+forward for the countdown. With `breathe` at 0 the original loop runs untouched (invariant 1).
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -99,6 +108,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 |---|---|---|
 | `test_null.py` | Classic equals the original Phase (transcribed in `harness.js`), before any master processing | residual below -60 dB |
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
+| `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end; every switch; the oscillator cap under overload. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -116,8 +126,11 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **By ear.** The presets other than Classic were balanced by measured loudness (within about
   1 dB RMS) and musical reasoning only. Two Machines, the tape shimmer and the varispeed feel are
   untested by a listener.
-- **Safari and iOS.** Everything ran in Chrome. Unknowns: the ringer switch (the page requests
-  `navigator.audioSession.type = 'playback'`), performance with many oscillators, touch feel.
+- **Breathe by ear.** Built 2026-12-03 and proven only by measurement. The depth range (to 50%),
+  the 2-note width and the 1.5 s smoothing were chosen by reasoning; nobody has heard them yet.
+- **Safari and iOS: mostly cleared.** On 2026-12-03 the owner played the Pages build in Safari on
+  an iPhone: it sounds right, plays with the ringer switch on silent, and keeps playing with the
+  screen locked. Still unknown: performance with many oscillators (four voices plus result).
 - **Suspension: not seen on Pages.** On 2026-12-03 the owner played the Pages build on his phone
   for about 25 minutes, including with the screen locked, and the audio kept going. Kept here for
   history: inside the Claude app the audio stopped by itself after a few minutes and came
@@ -137,7 +150,6 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 
 ## Ideas discussed, not built
 
-- **Breathe:** tempo eases down as voices approach unison and picks up as they part.
 - **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
 - Resume automatically after a host suspension.
 - Share a patch through the URL, or remember the last patch in `localStorage`.

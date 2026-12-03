@@ -160,6 +160,7 @@ bindFader($('size'), { get: () => patch.master.roomSize, set: (v) => setParam('m
 bindFader($('damp'), { get: () => patch.master.roomDamp, set: (v) => setParam('master.roomDamp', v), ...lin(0, 1, 0.05), text: (v) => Math.round(v * 100) + '%', def: () => 0.5, out: $('dampOut'), kstep: 0.05 });
 bindFader($('tempo'), { get: () => patch.tempo, set: (v) => setParam('tempo', v), ...lin(80, 208, 1), text: (v) => '♩ = ' + v, def: () => 160, out: $('tempoOut'), kstep: 1 / 128 });
 bindFader($('speed'), { get: () => patch.varispeed || 0, set: (v) => setParam('varispeed', v), toPos: SPEED.toPos, fromPos: SPEED.fromPos, text: SPEED.text, def: () => 0, out: $('speedOut'), kstep: 0.5 / 19 });
+bindFader($('breathe'), { get: () => patch.breathe || 0, set: (v) => setParam('breathe', v), ...lin(0, BREATH_MAX, 0.01), text: (v) => (v < 0.005 ? 'off' : '−' + Math.round(v * 100) + '%'), def: () => 0, out: $('breatheOut'), kstep: 0.04 });
 
 for (const el of document.querySelectorAll('input[name=strike]')) el.addEventListener('change', () => setParam(pathOf(sel, 'strike'), el.value));
 for (const el of document.querySelectorAll('input[name=pick]')) el.addEventListener('change', () => setParam('result.pick', el.value));
@@ -348,8 +349,9 @@ function frame(ts) {
 
   const pos = [0, 0, 0, 0];
   if (started) {
-    pos[0] = posOf(hist[0], now, eng.R[0].cur);
-    for (let i = 1; i < 4; i++) pos[i] = patch.voices[i].on && hist[i].length ? posOf(hist[i], now, eng.R[i].cur) : pos[0];
+    const br = eng.stretch();
+    pos[0] = posOf(hist[0], now, eng.R[0].cur * br);
+    for (let i = 1; i < 4; i++) pos[i] = patch.voices[i].on && hist[i].length ? posOf(hist[i], now, eng.R[i].cur * br) : pos[0];
   }
 
   // flange, then the tape wound on it
@@ -488,7 +490,7 @@ function frame(ts) {
     if (vuAng[k] === undefined || Math.abs(a - vuAng[k]) > 0.15) { vuAng[k] = a; needles[k].setAttribute('transform', 'rotate(' + a.toFixed(2) + ' 30 47)'); }
   }
   if (sel !== 'r' && sel !== 'm') {
-    const v = patch.voices[+sel], cur = started ? eng.R[+sel].cur : D / (1 + (v.drift ? D / v.drift : 0));
+    const v = patch.voices[+sel], cur = started ? eng.R[+sel].cur * eng.stretch() : D / (1 + (v.drift ? D / v.drift : 0));
     setText('dsub', (v.drift ? 'drifting' : 'steady') + ' · M.M. ♩ = ' + (30 / cur).toFixed(1));
   } else if (sel === 'r') setText('dsub', patch.result.mute ? 'muted' : 'listening');
   else setText('dsub', 'compressor, ceiling, ' + MAX_OSC + ' oscillators');
