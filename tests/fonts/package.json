@@ -1,0 +1,11 @@
+{
+  "name": "phase-desk-test-fonts",
+  "private": true,
+  "description": "Local copies of the page's web fonts, so screenshots and the touch test render with the real faces offline.",
+  "dependencies": {
+    "@fontsource/courier-prime": "*",
+    "@fontsource/instrument-sans": "*",
+    "@fontsource/michroma": "*",
+    "@fontsource/reenie-beanie": "*"
+  }
+}

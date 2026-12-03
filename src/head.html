@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Reenie+Beanie&family=Courier+Prime:wght@400;700&family=Instrument+Sans:wght@400;500&display=swap">
+<style>
+/* Layout: a control room, about 1973. A tape deck on a brushed plate carries the reel (the score); below it a painted console between wood cheeks carries the meters, the faders and one channel module of knobs. */
+:root {
+  --room: #e7e4dd;       /* the wall behind the gear */
+  --ink: #1c2226;
+  --muted: #5a6266;
+  --deck: #cdd0cc;       /* brushed aluminium deck plate */
+  --deck-ink: #20272b;
+  --deck-line: #a3a8a5;
+  --panel: #54636d;      /* console paint */
+  --panel-hi: #66757f;
+  --panel-lo: #29333a;
+  --legend: #efe8d6;     /* engraved cream lettering */
+  --paper: #f1ead8;      /* console tape, labels, key caps */
+  --paper-ink: #2a2622;
+  --vu: #efe6cd;
+  --wood: #74482a;
+  --oxide: #5b3f33;      /* tape */
+  --plate: #262b2e;
+  --alu: #c4c8c5;
+  --amber: #ffb347;
+  --red: #f0564a;
+  --green: #7fdc68;
+  --v1: #eda13a;
+  --v2: #6cc5bb;
+  --v3: #e98fb0;
+  --v4: #9fb1f5;
+  --glow: 0;
+  --font-legend: "Michroma", "Eurostile Extended", "Avenir Next", "Segoe UI", sans-serif;
+  --font-hand: "Reenie Beanie", "Bradley Hand", "Segoe Print", cursive;
+  --font-typed: "Courier Prime", "Courier New", ui-monospace, monospace;
+  --font-body: "Instrument Sans", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --room: #111416; --ink: #e6e2d8; --muted: #969b9a;
+    --deck: #434a4d; --deck-ink: #ecebe6; --deck-line: #5f676a;
+    --panel: #2e3940; --panel-hi: #3a464d; --panel-lo: #12181c;
+    --paper: #ddd4ba; --vu: #f6dc98; --wood: #4f311d; --oxide: #4a342b; --plate: #191d1f; --alu: #7b8184;
+    --glow: 1; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --room: #111416; --ink: #e6e2d8; --muted: #969b9a;
+  --deck: #434a4d; --deck-ink: #ecebe6; --deck-line: #5f676a;
+  --panel: #2e3940; --panel-hi: #3a464d; --panel-lo: #12181c;
+  --paper: #ddd4ba; --vu: #f6dc98; --wood: #4f311d; --oxide: #4a342b; --plate: #191d1f; --alu: #7b8184;
+  --glow: 1; color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--room); color: var(--ink); font: 400 16px/1.5 var(--font-typed); padding: 24px 16px 56px; }
+.wrap { max-width: 640px; margin: 0 auto; display: grid; gap: 22px; }
+.board { display: grid; gap: 18px; min-width: 0; }
+
+header { display: grid; gap: 12px; }
+h1 {
+  font: 400 clamp(1.3rem, 7vw, 2.6rem)/1 var(--font-legend); letter-spacing: 0.04em; text-transform: uppercase;
+  margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.45em;
+}
+.lamps { display: inline-flex; gap: 0.22em; }
+.lamps i { width: 0.3em; height: 0.3em; border-radius: 50%; background: var(--deck-line); box-shadow: inset 0 -1px 1px rgba(0, 0, 0, 0.35); }
+.lamps i.on { background: var(--c); box-shadow: 0 0 calc(4px + var(--glow) * 8px) var(--c), inset 0 -1px 1px rgba(0, 0, 0, 0.25); }
+.lede { margin: 0; color: var(--muted); max-width: 56ch; }
+
+/* presets: strips of console tape with a name written on each */
+.tapes { display: flex; flex-wrap: wrap; gap: 10px 12px; }
+.tapes label {
+  background: var(--paper); color: var(--paper-ink); font: 400 1.45rem/1 var(--font-hand);
+  padding: 7px 14px 5px; min-height: 38px; display: inline-flex; align-items: center; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); opacity: 0.62; transform: rotate(-1deg);
+}
+.tapes label:nth-child(2n) { transform: rotate(0.8deg); }
+.tapes label:nth-child(3n) { transform: rotate(-0.4deg); }
+.tapes input { position: absolute; opacity: 0; pointer-events: none; }
+.tapes label:has(input:checked) { opacity: 1; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), inset 0 -4px 0 var(--red); }
+.tapes label:has(input:focus-visible) { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+.lg { font: 400 0.56rem/1.25 var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase; }
+output { font-family: var(--font-typed); font-variant-numeric: tabular-nums; }
+button, select { font: inherit; color: inherit; }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+button:focus-visible, select:focus-visible, .fader:focus-visible, .knob:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+button:disabled { opacity: 0.4; cursor: default; }
+
+/* ivory keys, as on a tape transport */
+.key {
+  background: linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.1)), var(--paper);
+  color: var(--paper-ink); border: 0; border-radius: 5px; min-height: 44px; padding: 0 14px;
+  font: 400 0.6rem/1.2 var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.38), 0 4px 5px rgba(0, 0, 0, 0.25);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+}
+.key:active, .key[aria-pressed="true"], .bank label:has(input:checked) { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.38), inset 0 2px 4px rgba(0, 0, 0, 0.22); }
+.key.sq { padding: 0; width: 44px; font: 700 1.05rem var(--font-typed); }
+.key .lamp, .bank label i { width: 8px; height: 8px; border-radius: 50%; background: #6d655a; box-shadow: inset 0 -1px 1px rgba(0, 0, 0, 0.4); flex: none; }
+.bank label i { position: absolute; top: 7px; left: 50%; width: 14px; height: 4px; margin-left: -7px; border-radius: 2px; }
+.key[aria-pressed="true"] .lamp, .bank label:has(input:checked) i { background: var(--lit, var(--amber)); box-shadow: 0 0 calc(3px + var(--glow) * 6px) var(--lit, var(--amber)); }
+.bank { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.bank label {
+  background: linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.1)), var(--paper);
+  color: var(--paper-ink); border-radius: 5px; min-height: 44px; padding: 9px 9px 0; cursor: pointer; position: relative;
+  font: 400 0.56rem/1.2 var(--font-legend); letter-spacing: 0.08em; text-transform: uppercase;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.38), 0 4px 5px rgba(0, 0, 0, 0.25);
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; flex: 0 1 auto;
+}
+.bank input { position: absolute; opacity: 0; pointer-events: none; }
+.bank label:has(input:focus-visible) { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* the tape deck */
+.deck {
+  color: var(--deck-ink); border-radius: 10px; padding: 16px 14px 18px; display: grid; gap: 16px; min-width: 0;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 1px, rgba(0, 0, 0, 0.035) 1px 3px), var(--deck);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(0, 0, 0, 0.25), 0 2px 5px rgba(0, 0, 0, 0.25);
+  -webkit-user-select: none; user-select: none;
+}
+.ringbox { position: relative; width: min(100%, 420px); aspect-ratio: 1; margin: 0 auto; }
+canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+.hub { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; color: var(--paper-ink); gap: 1px; }
+.hub .big { font: 700 clamp(1rem, 5.2vw, 1.4rem)/1 var(--font-typed); font-variant-numeric: tabular-nums; }
+.hub .small { font: 400 0.44rem/1.3 var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase; max-width: 11ch; margin: 0 auto; }
+.keys { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.key.play { --lit: var(--green); min-width: 6.6rem; }
+.dials { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: flex-start; }
+.cell { display: grid; justify-items: center; gap: 3px; width: 62px; text-align: center; }
+.cell.big { width: 84px; }
+.cell output { font-size: 0.74rem; white-space: nowrap; }
+.cell .hint { font: 400 0.72rem/1.2 var(--font-typed); max-width: 13ch; }
+.cell.sw { width: auto; justify-items: start; text-align: left; gap: 6px; padding-top: 6px; }
+.pat { display: grid; gap: 10px; border-top: 1px solid var(--deck-line); padding-top: 14px; }
+.stepedit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stepedit output { flex: 1 1 100%; font-size: 0.92rem; min-width: 0; }
+.patrow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.field { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.stepper { display: inline-flex; align-items: center; gap: 8px; }
+.stepper output { min-width: 2.6ch; text-align: center; font-size: 0.95rem; }
+select {
+  font: 400 0.9rem var(--font-typed); color: var(--deck-ink); background: transparent;
+  border: 1.5px solid var(--deck-line); border-radius: 6px; padding: 0 6px; min-height: 42px; max-width: 100%; min-width: 0;
+}
+
+/* knobs: a dark skirt, a colored cap, turned by dragging up or down */
+.knob { position: relative; width: 54px; height: 54px; border-radius: 50%; --p: 0; touch-action: none; cursor: ns-resize; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.cell.big .knob { width: 66px; height: 66px; }
+.knob .ticks { position: absolute; inset: 0; background: currentColor; opacity: 0.75; }
+.knob .dial {
+  position: absolute; inset: 7px; border-radius: 50%; transform: rotate(calc(-135deg + var(--p) * 270deg));
+  background: radial-gradient(circle at 50% 30%, #646b70, #2b3034 72%);
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.knob .dial::before {
+  content: ""; position: absolute; inset: 22%; border-radius: 50%;
+  background: linear-gradient(rgba(255, 255, 255, 0.3), rgba(0, 0, 0, 0.18)), var(--c, var(--paper));
+  box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.3);
+}
+.knob .dial::after { content: ""; position: absolute; left: 50%; top: 3%; width: 3px; height: 30%; margin-left: -1.5px; border-radius: 1.5px; background: #fff; box-shadow: 0 0 1px rgba(0, 0, 0, 0.6); }
+
+/* the console */
+.cheeks {
+  padding: 0 8px; border-radius: 9px; min-width: 0;
+  background: repeating-linear-gradient(178deg, rgba(0, 0, 0, 0.14) 0 2px, rgba(255, 255, 255, 0.05) 2px 5px, rgba(0, 0, 0, 0.05) 5px 9px), var(--wood);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+}
+.console { background: var(--panel); color: var(--legend); -webkit-user-select: none; user-select: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.bridge, .strips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.bridge { background: var(--panel-lo); padding: 7px 0 6px; }
+.vu { margin: 0 4px; border-radius: 3px; background: var(--vu); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 3px 6px rgba(0, 0, 0, 0.22), 0 0 calc(var(--glow) * 9px) rgba(255, 190, 90, 0.45); }
+.vu svg { display: block; width: 100%; height: auto; }
+.vu.off { filter: brightness(0.62) saturate(0.4); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4); }
+.strip { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; padding: 0 0 12px; border-left: 1px solid var(--panel-lo); box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.07); min-width: 0; }
+.strip:first-child { border-left: 0; box-shadow: none; }
+.strip.sel { background: var(--panel-hi); }
+.strip .name {
+  width: 100%; min-height: 38px; border: 0; border-radius: 0; padding: 4px 2px 2px; background: var(--paper); color: var(--paper-ink);
+  font: 400 1.46rem/1 var(--font-hand); display: inline-flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.strip .name i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3); flex: none; }
+.strip.sel .name { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -4px 0 var(--red); }
+.strip .apart { font: 400 0.7rem/1 var(--font-typed); font-variant-numeric: tabular-nums; min-height: 0.75rem; white-space: nowrap; opacity: 0.85; }
+.fader { position: relative; --p: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.fader.v { width: 44px; height: 150px; touch-action: none; cursor: ns-resize; }
+.fader .slot { position: absolute; left: 50%; margin-left: -3px; width: 6px; top: 10px; bottom: 10px; border-radius: 3px; background: var(--panel-lo); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.12); }
+.fader .slot::before { content: ""; position: absolute; left: -11px; width: 7px; top: 2px; bottom: 2px; background: repeating-linear-gradient(to bottom, var(--legend) 0 1px, transparent 1px 12.9px); opacity: 0.5; }
+.fader .cap {
+  position: absolute; left: 7px; right: 7px; height: 24px; bottom: calc(var(--p) * (100% - 24px)); border-radius: 3px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 36%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.32)), var(--c);
+  box-shadow: 0 3px 4px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+.fader .cap::after { content: ""; position: absolute; left: 3px; right: 3px; top: 11px; height: 2px; background: rgba(20, 20, 20, 0.75); }
+.strip .db { font-size: 0.72rem; opacity: 0.85; }
+.lampkey {
+  min-height: 36px; width: 46px; padding: 0; border: 0; border-radius: 4px; background: var(--panel-lo); color: var(--legend);
+  font: 400 0.48rem/1 var(--font-legend); letter-spacing: 0.08em; text-transform: uppercase;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.lampkey[aria-pressed="true"] { background: var(--red); color: #2a0b08; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 0 calc(4px + var(--glow) * 10px) var(--red); transform: translateY(1px); }
+.lampkey.solo[aria-pressed="true"] { background: var(--amber); color: #2f1c02; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 0 calc(4px + var(--glow) * 10px) var(--amber); }
+.strip .gr { font: 400 0.68rem/1.35 var(--font-typed); text-align: center; min-height: 78px; padding-top: 6px; font-variant-numeric: tabular-nums; white-space: pre-line; opacity: 0.85; }
+.strip .add { display: none; }
+.strip.off > * { visibility: hidden; }
+.strip.off > .add {
+  visibility: visible; display: grid; place-content: center; gap: 6px; position: absolute; inset: 6px 4px 10px;
+  border: 1px solid var(--panel-lo); border-radius: 3px; background: transparent; color: var(--legend); padding: 0;
+  font: 400 0.5rem/1 var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.strip.off > .add b { font: 400 1.5rem/1 var(--font-typed); }
+
+.module { --c: var(--v1); border-top: 2px solid var(--panel-lo); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); padding: 12px 12px 16px; display: grid; gap: 12px; }
+.dhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 40px; }
+.dhead h2 { font: 400 0.74rem/1.2 var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase; margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+.dhead h2 i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 calc(var(--glow) * 7px) var(--c); }
+.dhead output { flex: 1 1 auto; font-size: 0.78rem; opacity: 0.85; }
+.dhead .key { min-height: 36px; }
+.dnote { margin: 0; font-size: 0.86rem; line-height: 1.4; opacity: 0.9; max-width: 54ch; -webkit-user-select: text; user-select: text; }
+.knobs { display: flex; flex-wrap: wrap; gap: 8px 0; justify-content: space-between; }
+.sect { display: grid; gap: 6px; }
+
+.notes { background: var(--paper); color: var(--paper-ink); padding: 18px 18px 20px; display: grid; gap: 12px; border-top: 10px solid var(--red); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.notes h2 { font: 400 0.8rem var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase; margin: 0; }
+.notes p { margin: 0; max-width: 64ch; font: 400 1rem/1.55 var(--font-body); }
+footer { font: 400 0.8rem var(--font-typed); color: var(--muted); }
+
+@media (min-width: 980px) {
+  .wrap { max-width: 1100px; }
+  .board { grid-template-columns: minmax(0, 470px) minmax(0, 1fr); gap: 30px; align-items: start; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Phase Desk<span class="lamps" id="vd" aria-hidden="true"><i style="--c:var(--v1)"></i><i style="--c:var(--v2)"></i><i style="--c:var(--v3)"></i><i style="--c:var(--v4)"></i></span></h1>
+    <p class="lede">A tape deck and a mixing desk for a phasing canon. Up to four voices play one loop at slightly different speeds. Shape the loop on the reel and the sound on the desk.</p>
+    <div class="tapes" role="radiogroup" aria-label="Preset">
+      <label><input type="radio" name="preset" id="preset-classic" value="classic" checked><span>Classic</span></label>
+      <label><input type="radio" name="preset" id="preset-tide" value="tide"><span>Slow Tide</span></label>
+      <label><input type="radio" name="preset" id="preset-stair" value="stair"><span>Stair Trio</span></label>
+      <label><input type="radio" name="preset" id="preset-engine" value="engine"><span>Engine Room</span></label>
+      <label><input type="radio" name="preset" id="preset-machines" value="machines"><span>Two Machines</span></label>
+    </div>
+  </header>
+
+  <div class="board">
+    <section class="deck" aria-label="Tape deck">
+      <div class="ringbox">
+        <canvas id="ring" aria-label="The loop drawn as a reel of tape. Each cream mark on the tape is a step, and its distance from the hub is its pitch. The colored dots inside are the voices, each at its place in the loop."></canvas>
+        <div class="hub"><div class="big" id="big">unison</div><div class="small" id="small">ready</div></div>
+      </div>
+
+      <div class="keys">
+        <button class="key play" id="play" type="button" aria-pressed="false"><i class="lamp"></i><span id="playText">Play</span></button>
+        <button class="key" id="reset" type="button">To unison</button>
+        <div class="bank" role="radiogroup" aria-label="Drift style">
+          <label><input type="radio" name="mode" id="mode-gradual" value="gradual" checked><i></i><span>Gradual</span></label>
+          <label><input type="radio" name="mode" id="mode-step" value="step"><i></i><span>Step + hold</span></label>
+        </div>
+      </div>
+
+      <div class="dials">
+        <div class="cell big"><div class="knob" id="tempo" aria-labelledby="lg-tempo"></div><span class="lg" id="lg-tempo">Tempo</span><output id="tempoOut" for="tempo"></output></div>
+        <div class="cell big"><div class="knob" id="speed" aria-labelledby="lg-speed"></div><span class="lg" id="lg-speed">Varispeed</span><output id="speedOut" for="speed"></output></div>
+        <div class="cell sw">
+          <button class="key" id="tape" type="button" aria-pressed="false"><i class="lamp"></i><span>Tape</span></button>
+          <span class="hint" id="tapeHint">drift leaves pitch alone</span>
+        </div>
+      </div>
+
+      <div class="pat">
+        <div class="stepedit">
+          <output id="stepOut">Tap a mark on the tape</output>
+          <button class="key sq" id="stepPrev" type="button" aria-label="Select previous step">‹</button>
+          <button class="key sq" id="stepNext" type="button" aria-label="Select next step">›</button>
+          <button class="key sq" id="stepDown" type="button" aria-label="Lower this note">−</button>
+          <button class="key sq" id="stepUp" type="button" aria-label="Raise this note">+</button>
+          <button class="key" id="stepRest" type="button" aria-pressed="false">Rest</button>
+        </div>
+        <div class="patrow">
+          <span class="field"><label class="lg" for="key">Key</label><select id="key"></select></span>
+          <span class="field"><label class="lg" for="scale">Scale</label><select id="scale"></select></span>
+          <span class="field"><span class="lg" id="lg-len">Steps</span>
+            <span class="stepper" role="group" aria-labelledby="lg-len">
+              <button class="key sq" id="lenDown" type="button" aria-label="Fewer steps">−</button>
+              <output id="lenOut">8</output>
+              <button class="key sq" id="lenUp" type="button" aria-label="More steps">+</button>
+            </span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="cheeks" aria-label="Mixer">
+      <div class="console">
+        <div class="bridge" id="bridge" aria-hidden="true"></div>
+        <div class="strips" id="strips"></div>
+        <div class="module" id="drawer">
+          <div class="dhead">
+            <h2><i></i><span id="dname">Voice 1</span></h2>
+            <output id="dsub"></output>
+            <button type="button" class="key" id="remove" hidden>Remove</button>
+          </div>
+          <p class="dnote" id="dnote" data-for="r">When two voices land on a note together, this channel doubles the highest or lowest of them. A new melody surfaces at each alignment and fades as the voices slide apart.</p>
+          <div class="knobs">
+            <div class="cell" data-for="v"><div class="knob" id="drift" aria-labelledby="lg-drift"></div><span class="lg" id="lg-drift">Drift</span><output id="driftOut" for="drift"></output></div>
+            <div class="cell" data-for="vr"><div class="knob" id="tone" aria-labelledby="lg-tone"></div><span class="lg" id="lg-tone">Tone</span><output id="toneOut" for="tone"></output></div>
+            <div class="cell" data-for="vr"><div class="knob" id="decay" aria-labelledby="lg-decay"></div><span class="lg" id="lg-decay">Decay</span><output id="decayOut" for="decay"></output></div>
+            <div class="cell" data-for="vr"><div class="knob" id="pan" aria-labelledby="lg-pan"></div><span class="lg" id="lg-pan">Pan</span><output id="panOut" for="pan"></output></div>
+            <div class="cell" data-for="vr"><div class="knob" id="send" aria-labelledby="lg-send"></div><span class="lg" id="lg-send">Room</span><output id="sendOut" for="send"></output></div>
+            <div class="cell" data-for="m"><div class="knob" id="size" aria-labelledby="lg-size"></div><span class="lg" id="lg-size">Room size</span><output id="sizeOut" for="size"></output></div>
+            <div class="cell" data-for="m"><div class="knob" id="damp" aria-labelledby="lg-damp"></div><span class="lg" id="lg-damp">Room damp</span><output id="dampOut" for="damp"></output></div>
+          </div>
+          <div class="sect" data-for="r"><span class="lg" id="lg-pick">Doubles</span>
+            <div class="bank" role="radiogroup" aria-labelledby="lg-pick">
+              <label><input type="radio" name="pick" id="pick-high" value="high"><i></i><span>Highest note</span></label>
+              <label><input type="radio" name="pick" id="pick-low" value="low"><i></i><span>Lowest note</span></label>
+            </div>
+          </div>
+          <div class="sect" data-for="vr"><span class="lg" id="lg-strike">Strike</span>
+            <div class="bank" role="radiogroup" aria-labelledby="lg-strike">
+              <label><input type="radio" name="strike" id="strike-soft" value="soft"><i></i><span>Soft</span></label>
+              <label><input type="radio" name="strike" id="strike-glass" value="glass"><i></i><span>Glass</span></label>
+              <label><input type="radio" name="strike" id="strike-bell" value="bell"><i></i><span>Bell</span></label>
+              <label><input type="radio" name="strike" id="strike-wood" value="wood"><i></i><span>Wood</span></label>
+              <label><input type="radio" name="strike" id="strike-none" value="none"><i></i><span>Off</span></label>
+            </div>
+          </div>
+          <div class="sect" data-for="vr"><span class="lg" id="lg-oct">Octave</span>
+            <span class="stepper" role="group" aria-labelledby="lg-oct">
+              <button class="key sq" id="octDown" type="button" aria-label="Octave down">−</button>
+              <output id="octOut">0</output>
+              <button class="key sq" id="octUp" type="button" aria-label="Octave up">+</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="notes">
+    <h2>How it works</h2>
+    <p>Every voice plays the same loop. A steady voice keeps the grid. A drifting voice runs slightly fast and gains one note every few seconds, so the canon slides through every alignment and comes back around to unison. The label on the hub counts down to the next time all voices meet.</p>
+    <p>The reel is the score. Each cream mark on the tape is one step, and its distance from the hub is its pitch. Tap a mark to select it, then drag it outward to raise it or inward to lower it. Pull it past the lowest pitch and it becomes a rest. An edit reaches each voice when that voice next arrives at the step, so you hear it once per voice.</p>
+    <p>The desk mixes the voices. Tap a name on the tape strip to bring up that channel's knobs, and tap a blank panel to add a voice. Turn a knob by dragging up or down on it. Double-tap any knob or fader to reset it. The result channel picks out notes where voices coincide.</p>
+    <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
+    <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
+  </section>
+  <footer>Phase Desk · built with Claude · December 2026</footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+

@@ -1,0 +1,33 @@
+# Phase Desk
+
+A tape deck and a mixing desk for a phasing canon, in one web page.
+
+Up to four voices play the same loop. A steady voice keeps the grid; a drifting voice runs slightly
+fast and gains one note every few seconds, so the canon slides through every alignment and comes
+back around to unison.
+
+## Playing it
+
+- **The reel is the score.** Each cream mark on the tape is one step, and its distance from the hub
+  is its pitch. Tap a mark, then drag it outward or inward. Pull it past the lowest pitch for a rest.
+- **The desk mixes the voices.** Tap a name on the tape strip to bring up that channel's knobs, and
+  tap a blank panel to add a voice. Drag a knob up or down to turn it. Double-tap any knob or fader
+  to reset it.
+- **Varispeed** is a tape machine's speed control: tempo and pitch move together.
+- **Tape** makes each drifting voice sharp by exactly the amount it runs fast, the way two tape
+  machines phase.
+- **Result** is a resulting-pattern channel: it doubles notes where voices coincide.
+
+## Building and testing
+
+```
+python3 build.py              # src/ -> index.html
+python3 tests/run_all.py      # offline audio tests and a touch test, about 5 minutes
+```
+
+`CLAUDE.md` describes the architecture, the test criteria and what has not been verified yet.
+
+## Credits
+
+Phase Desk grows out of Phase, a two-voice piece by c03, after Steve Reich's phasing music.
+The Classic preset is that piece. Built with Claude.

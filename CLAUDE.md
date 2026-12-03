@@ -1,0 +1,146 @@
+# Phase Desk: briefing for the next session
+
+Phase Desk is a browser instrument for phasing music: up to four voices play one loop at slightly
+different speeds, drift apart, and come back to unison. It grew out of **Phase**, a two-voice piece
+by c03 (an earlier Claude session), and the **Classic** preset must remain that piece exactly.
+
+It was built and tested in a cloud session and has now moved here to be iterated on and published
+to GitHub Pages. Nobody has listened to it through the build environment, and it has only ever run
+in headless Chrome. Read "Not yet verified" before trusting anything about how it sounds or feels.
+
+## Layout
+
+```
+index.html        built page, one self-contained file; this is what Pages serves
+build.py          concatenates src/ into index.html
+src/head.html     doctype, CSS, body markup, opening <script>
+src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
+src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport
+tests/            offline audio tests and a touch test (see below)
+```
+
+Edit `src/`, then run `python3 build.py`. Never edit `index.html` by hand.
+
+## How it works
+
+**One patch.** Everything the instrument is lives in one JSON object: `tempo`, `root`, `scale`,
+`pattern` (scale degrees, `null` for a rest), `mode` (`gradual` or `step`), `holdRounds`,
+`varispeed` (semitones), `tape` (bool), `voices[4]`, `result`, `master`. `mutate(P, path, val)`
+changes the patch only. `engine.set(path, val, when)` is `mutate` plus the audio side effects.
+The interface calls `setParam(path, val)`, which uses the engine once audio exists.
+
+**Scheduler.** A 25 ms timer schedules notes 150 ms ahead (1.6 s when the tab is hidden).
+`advance()` returns one voice's next interval and is shared by the scheduler and by
+`predictUnison()`, which forecasts the next unison by running the same arithmetic forward.
+A steady voice plays every `D = 30 / (tempo * speed)` seconds. A drifting voice with patience `p`
+plays every `D / (1 + D/p)`, so it gains one note every `p` seconds. Step-and-hold moves one note,
+then holds `holdRounds` rounds of the loop on the grid.
+
+**A note.** Body oscillator (plain sine at tone 0, a `PeriodicWave` otherwise) with a long
+envelope, plus a strike partial with a short one. Envelope times are divided by the speed ratio.
+Each note has its own output gain so old notes can be faded when the 64-oscillator cap is hit.
+
+**Varispeed.** One `ConstantSourceNode`, in cents, feeds the `detune` of every oscillator, so
+sounding notes bend like tape. It is only wired in while varispeed is nonzero or within 2 s of
+moving. Changes are scheduled at `now + lookahead` so pitch moves when the tempo does.
+
+**Tape.** When on, each note of a drifting voice is detuned by `1200 * log2(D / interval)`: sharp
+by exactly the ratio it runs fast. In step-and-hold the detune is zero during holds.
+
+**Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
+`setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
+rate-limited to one per 0.35 s and crossfaded over 0.15 s.
+
+**Output.** `mix + room -> master fader -> DynamicsCompressor (defaults, as in Phase) -> soft
+ceiling (WaveShaper, linear to 0.7, never above 0.885)`.
+
+**Resulting pattern.** Where two or more audible voices land within `min(0.2 * D, 60 ms)`, the
+result strip doubles the highest or lowest of the notes.
+
+**Interface.** `bindFader()` drives both faders and knobs: drag is relative to where the finger
+lands, double-tap resets, arrow keys step. On the reel, a tap selects a mark and a drag on the
+selected mark changes its pitch; `touchstart` is only cancelled on the selected mark, so the page
+still scrolls from anywhere else. `window.PhaseDesk` exposes the engine for the tests.
+`window.claude.hot` is the old host's reload hook; it is absent on Pages and the code guards for it.
+
+## Invariants: do not break these
+
+1. **Classic is bit-exact.** With tone 0, varispeed 0 and tape off, the order of arithmetic in
+   `advance()`, `schedule()` and `play()` must not change, and nothing may be inserted in the
+   signal path before the mix bus. The null test guards this (currently -130 dB).
+2. **Every control change is smoothed.** No `param.value = x` after startup.
+3. **Thresholds are fixed.** If a test fails, fix the engine or, if the test is wrong, say so and
+   explain. Do not move a threshold to get a pass.
+4. **One file.** The page stays self-contained apart from Google Fonts.
+5. **No reproduced music.** Presets use original patterns. Do not add Steve Reich's actual figures.
+
+## Tests
+
+Setup on macOS, once:
+
+```
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r tests/requirements.txt
+cd tests/fonts && npm install && cd ../..     # optional: real fonts for screenshots and the touch test
+```
+
+Chrome is found in `/Applications` automatically; set `CHROME_PATH` to override, or run
+`playwright install chromium` if there is none. Then:
+
+```
+python3 build.py && python3 tests/run_all.py      # about 5 minutes
+```
+
+Each test loads the real `index.html` in headless Chrome, renders audio through an
+`OfflineAudioContext` stepped in 25 ms ticks exactly as the live page runs, uploads raw float32
+buffers to a local server, and analyzes them in Python. Results land in `tests/out/`.
+
+| Test | What it proves | Pass line |
+|---|---|---|
+| `test_null.py` | Classic equals the original Phase (transcribed in `harness.js`), before any master processing | residual below -60 dB |
+| `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
+| `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
+| `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
+| `test_clicks.py` | Every continuous control swept and jumped end to end; every switch; the oscillator cap under overload. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
+| `test_selfcheck.py` | Each check rejects a deliberately wrong input | all rejected |
+| `test_touch.py` | Emulated phone with real touch events: faders, knobs, reel editing, scrolling | all checks |
+
+`python3 tests/smoke.py phone-light phone-play-machines-dark wide-light-play-engine` writes
+screenshots to `tests/out/` (run it from `tests/`).
+
+When adding a control, add it to the sweep list in `test_clicks.py`. When adding a preset, add it
+to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
+
+## Not yet verified
+
+- **By ear.** The presets other than Classic were balanced by measured loudness (within about
+  1 dB RMS) and musical reasoning only. Two Machines, the tape shimmer and the varispeed feel are
+  untested by a listener.
+- **Safari and iOS.** Everything ran in Chrome. Unknowns: the ringer switch (the page requests
+  `navigator.audioSession.type = 'playback'`), performance with many oscillators, touch feel.
+- **Suspension.** Inside the Claude app the audio stopped by itself after a few minutes and came
+  back with Resume. The owner believes it was the host frame, not screen lock. Check whether it
+  happens on Pages; if it does, try resuming automatically on `statechange` and `visibilitychange`
+  before falling back to the button.
+- **Real fonts in the wild.** Layout was checked with local copies of the four web fonts.
+
+## Decisions already made with the owner
+
+- This is the real version; the original Phase artifact has been made private.
+- The page carries no personal names. Keep names and handles out of the page and the repo; the
+  owner will add any attribution himself.
+- The credit line to "Phase, a two-voice piece by c03" stays.
+- Look: a 1970s control room. Tape deck on a brushed plate, painted console between wood cheeks,
+  VU needles, handwritten console tape, knobs with colored caps, ivory keys.
+
+## Ideas discussed, not built
+
+- **Breathe:** tempo eases down as voices approach unison and picks up as they part.
+- **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
+- Resume automatically after a host suspension.
+- Share a patch through the URL, or remember the last patch in `localStorage`.
+
+## Publishing
+
+GitHub Pages from the default branch, root folder: `index.html` is already at the root. Rebuild
+before every commit that touches `src/`, and commit `index.html` with it.
