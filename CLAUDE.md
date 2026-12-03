@@ -59,15 +59,18 @@ forward for the countdown. With `breathe` at 0 the original loop runs untouched 
 
 **Chart recorder.** Draw spectrogram shows the piece to someone who cannot listen to it (the owner
 hands the picture to other Claudes). `chartPlan()` picks the sounding strips, asks a throwaway
-engine when the voices next meet, and sets the length (rows of 12 s, at most 16) and the pitch
-span. `chartAudio()` renders the patch from unison through the real engine in an
+engine when the voices next meet, and sets the length and the pitch span. There are two views
+(`VIEWS`): Close-up, the default, is the first 1:30 in rows of 10 s at 200 px/s and 192 px a row,
+the whole sheet at twice the scale (2180 px wide); Long view runs until the voices meet again in
+rows of 12 s at 100 px/s, at most 16 rows (1290 px wide). `chartAudio()` renders the patch from unison through the real engine in an
 `OfflineAudioContext` at 16 kHz, ticked every 25 ms like the live page, one mono channel per
 strip after its fader plus the room return. `chartDraw()` runs a constant-Q analysis (Hann
 windows 17 cycles long, 110 ms at most; bands under about 1 kHz read from a copy decimated by
-four) and multiplies each strip's ink onto paper, so coinciding voices darken. Full ink is 0.2,
+four, under about 260 Hz by sixteen) and multiplies each strip's ink onto paper, so coinciding voices darken. Full ink is 0.2,
 one note at 0 dB; the paper shows 46 dB below that. Drawing yields to the page every 8 ms so the
-live scheduler keeps running. The picture is 1290 px wide and explains itself in its header and
-footer. Nothing here is in the live signal path.
+live scheduler keeps running. The picture explains itself in its header and footer. A picture
+handed to a Claude is scaled down to fit its vision limit, so what a view buys is pixels per
+second of sound, which is why the close-up is short. Nothing here is in the live signal path.
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -142,11 +145,13 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   untested by a listener.
 - **Breathe by ear.** Built 2026-12-03 and proven only by measurement. The depth range (to 50%),
   the 2-note width and the 1.5 s smoothing were chosen by reasoning; nobody has heard them yet.
-- **The chart on a phone.** Built 2026-12-03. It draws correctly in Playwright's WebKit build (4 s
-  for Classic), which shares Safari's audio code, but nobody has run it on an iPhone. Unknowns:
-  how long five channels take there, memory (up to 192 s x 6 channels at 16 kHz, about 74 MB),
-  whether live playback stutters while it draws, and whether long-press, Save picture and Share
-  all work in Safari. Share only appears where `navigator.canShare` accepts a file.
+- **The chart on a phone.** Built 2026-12-03. The owner ran the first version (long view only) in
+  Safari on an iPhone and it worked. The close-up came after and has only run here: 3 s for
+  Classic in Playwright's WebKit build, 5 s in Chrome, 12.5 s for Engine Room (six channels) in
+  Chrome. Unknowns on the phone: how long six channels take, whether live playback stutters while
+  it draws, and whether Save picture and Share work. Share only appears where
+  `navigator.canShare` accepts a file. If it is too slow, the lever is the analysis: the low
+  bands have windows many columns long and could be computed every few columns and interpolated.
 - **Safari and iOS: mostly cleared.** On 2026-12-03 the owner played the Pages build in Safari on
   an iPhone: it sounds right, plays with the ringer switch on silent, and keeps playing with the
   screen locked. Still unknown: performance with many oscillators (four voices plus result).

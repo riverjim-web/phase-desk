@@ -237,7 +237,7 @@ footer { font: 400 0.8rem var(--font-typed); color: var(--muted); }
 /* the chart recorder: the patch drawn on paper, one ink per channel */
 .chart { gap: 14px; }
 .charthead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.charthead output { flex: 1 1 16ch; font-size: 0.86rem; line-height: 1.35; min-width: 0; }
+.charthead output { flex: 1 1 100%; font-size: 0.86rem; line-height: 1.35; min-width: 0; }
 .chartpaper { display: grid; gap: 12px; -webkit-user-select: auto; user-select: auto; }
 .chartpaper canvas, .chartpaper img { width: 100%; height: auto; display: block; background: #f4eede; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); -webkit-touch-callout: default; }
 a.key { text-decoration: none; }
@@ -361,7 +361,11 @@ a.key { text-decoration: none; }
   <section class="deck chart" aria-label="Chart recorder">
     <div class="charthead">
       <button class="key" id="chartDraw" type="button" aria-pressed="false"><i class="lamp"></i><span>Draw spectrogram</span></button>
-      <output id="chartOut" for="chartDraw">Plays this patch through from unison, off the air, and draws each voice in its own ink.</output>
+      <div class="bank" role="radiogroup" aria-label="How much to draw">
+        <label><input type="radio" name="chartView" id="view-close" value="close" checked><i></i><span>Close-up</span></label>
+        <label><input type="radio" name="chartView" id="view-long" value="long"><i></i><span>Long view</span></label>
+      </div>
+      <output id="chartOut" for="chartDraw">Plays this patch through from unison, off the air, and draws each voice in its own ink. Close-up is the first 1:30 at twice the detail. Long view runs until the voices meet again, up to 3:12.</output>
     </div>
     <div class="chartpaper" id="chartPaper" hidden>
       <canvas id="chartCv" aria-hidden="true"></canvas>
@@ -380,7 +384,7 @@ a.key { text-decoration: none; }
     <p>The desk mixes the voices. Tap a name on the tape strip to bring up that channel's knobs, and tap a blank panel to add a voice. Turn a knob by dragging up or down on it. Double-tap any knob or fader to reset it. The result channel picks out notes where voices coincide.</p>
     <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
     <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
-    <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. It runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
+    <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
   </section>
   <footer>Phase Desk · built with Claude · December 2026</footer>
@@ -917,9 +921,16 @@ if (!document.getElementById('ring')) return;
 
 /* ───────── chart recorder: the patch rendered offline, each voice drawn as a spectrogram in its own ink ───────── */
 
-// One row of the chart is rowSec of sound at pps pixels a second and rowH pixels of log frequency.
 // ref is the level drawn at full ink (the peak of one note with its fader at 0 dB); range is how far below that still marks the paper.
-const CHART = { sr: 16000, pps: 100, rowSec: 12, rowH: 96, Q: 17, maxRows: 16, ref: 0.2, range: 46, ml: 46, mr: 44, head: 96, gap: 24, foot: 78 };
+// ml, mr, head, gap and foot lay out the sheet, in units that a view scales by z.
+const CHART = { sr: 16000, Q: 17, ref: 0.2, range: 46, ml: 46, mr: 44, head: 96, gap: 24, foot: 78 };
+// Two views of the same sheet. One row is rowSec of sound at pps pixels a second and rowH pixels of log frequency.
+// The close-up spends its pixels on the first minute and a half; the long view runs until the voices meet again.
+// maxRows caps the length, and open is the length when no meeting is in sight.
+const VIEWS = {
+  close: { z: 2, pps: 200, rowSec: 10, rowH: 192, maxRows: 9, open: 9 },
+  long: { z: 1, pps: 100, rowSec: 12, rowH: 96, maxRows: 16, open: 12 },
+};
 const INKS = { 0: [0.84, 0.42, 0.06], 1: [0.04, 0.5, 0.48], 2: [0.78, 0.2, 0.46], 3: [0.25, 0.35, 0.84], r: [0.22, 0.19, 0.16], room: [0.5, 0.52, 0.54] };
 const PAPER = [244, 238, 222], CHART_INK = '#2a2622';
 
@@ -929,8 +940,8 @@ function offlineCtx(ch, frames, sr) {
 }
 
 // What to draw: which strips sound, how long until the voices meet again, and the span of pitch to show.
-function chartPlan(patch) {
-  const P = clone(patch), C = CHART;
+function chartPlan(patch, view) {
+  const P = clone(patch), C = CHART, V = VIEWS[view] || VIEWS.close;
   const vsolo = P.voices.some((v) => v.on && v.solo), solo = vsolo || P.result.solo;
   const fed = [], chans = [];
   for (let i = 0; i < 4; i++) {
@@ -956,11 +967,11 @@ function chartPlan(patch) {
   // the forecast comes from a throwaway engine at the starting line, so the chart ends where the voices meet again
   const eng = createEngine(probe, probe.createGain(), { patch: clone(P) });
   eng.start(0); eng.schedule(0);
-  const maxRows = sr > 24000 ? 8 : C.maxRows;
-  const u = eng.predictUnison(maxRows * C.rowSec - 3);
-  const rows = u ? clamp(Math.ceil((u.mid + 3) / C.rowSec), 4, maxRows) : Math.min(12, maxRows);
+  const maxRows = sr > 24000 ? Math.ceil(V.maxRows / 2) : V.maxRows;   // a browser that only renders at full rate gets half the length
+  const u = eng.predictUnison(maxRows * V.rowSec - 3);
+  const rows = u ? clamp(Math.ceil((u.mid + 3) / V.rowSec), 4, maxRows) : Math.min(V.open, maxRows);
   const fLo = lo / 1.3, fHi = Math.min(0.45 * sr, fLo * 45, Math.max(hi * 4.6, fLo * 8));
-  return { P, sr, chans, rows, dur: rows * C.rowSec, fLo, fHi, unison: u ? u.mid : null };
+  return { P, V, sr, chans, rows, dur: rows * V.rowSec, fLo, fHi, unison: u ? u.mid : null };
 }
 
 // Render the plan through the real engine, ticked every 25 ms as the live page is. One mono channel per strip, after its fader.
@@ -988,11 +999,13 @@ async function chartAudio(plan, progress) {
 }
 
 // Constant-Q analysis. Every band is a Hann window Q cycles long (110 ms at most), so low notes are sharp in pitch
-// and high partials are sharp in time. Bands low enough are read from a copy of the signal at a quarter of the rate.
+// and high partials are sharp in time. Bands low enough are read from a copy of the signal at a quarter of the rate,
+// and the lowest from a copy at a sixteenth: tier 0, 1 or 2.
 function cqPlan(sr, fLo, fHi, nb, Q) {
   const bands = [];
   for (let k = 0; k < nb; k++) {
-    const f = fLo * Math.pow(fHi / fLo, k / (nb - 1)), low = f * (1 + 1 / Q) <= 0.55 * (sr / 8), r = low ? sr / 4 : sr;
+    const f = fLo * Math.pow(fHi / fLo, k / (nb - 1)), top = f * (1 + 1 / Q);
+    const tier = top <= 0.55 * (sr / 32) ? 2 : top <= 0.55 * (sr / 8) ? 1 : 0, r = sr / [1, 4, 16][tier];
     const L = Math.max(8, Math.round(Math.min(Q / f, 0.11) * r)), re = new Float32Array(L), im = new Float32Array(L);
     let sw = 0;
     for (let n = 0; n < L; n++) sw += 0.5 - 0.5 * Math.cos((2 * Math.PI * (n + 0.5)) / L);
@@ -1000,7 +1013,7 @@ function cqPlan(sr, fLo, fHi, nb, Q) {
       const w = ((0.5 - 0.5 * Math.cos((2 * Math.PI * (n + 0.5)) / L)) * 2) / sw, ph = (2 * Math.PI * f * (n - L / 2)) / r;
       re[n] = w * Math.cos(ph); im[n] = w * Math.sin(ph);
     }
-    bands.push({ f, low, r, L, re, im });
+    bands.push({ f, tier, r, L, re, im });
   }
   return bands;
 }
@@ -1018,13 +1031,15 @@ function decimate4(x) {
   }
   return y;
 }
+// the signal at its own rate, a quarter and a sixteenth
+function cqSources(x) { const x4 = decimate4(x); return [x, x4, decimate4(x4)]; }
 // amplitudes for columns c0 to c1, one column per pixel, as out[(c - c0) * bands + k]; a steady sine reads as its own amplitude
-function cqColumns(x, xl, bands, pps, c0, c1, out) {
+function cqColumns(srcs, bands, pps, c0, c1, out) {
   const nb = bands.length;
   for (let c = c0; c < c1; c++) {
     const t = (c + 0.5) / pps, o = (c - c0) * nb;
     for (let k = 0; k < nb; k++) {
-      const b = bands[k], src = b.low ? xl : x, n0 = Math.round(t * b.r) - (b.L >> 1), kr = b.re, ki = b.im;
+      const b = bands[k], src = srcs[b.tier], n0 = Math.round(t * b.r) - (b.L >> 1), kr = b.re, ki = b.im;
       const e = Math.min(b.L, src.length - n0);
       let re = 0, im = 0;
       for (let n = Math.max(0, -n0); n < e; n++) { const v = src[n0 + n]; re += v * kr[n]; im += v * ki[n]; }
@@ -1033,29 +1048,33 @@ function cqColumns(x, xl, bands, pps, c0, c1, out) {
   }
 }
 
+// Where things are on the sheet, in pixels of the finished picture.
 function chartGeo(plan) {
-  const C = CHART, cols = Math.round(C.pps * C.rowSec);
-  const top = (r) => C.head + r * (C.rowH + C.gap) + 14;
-  const yOf = (f) => C.rowH - 1 - Math.round(((C.rowH - 1) * Math.log(f / plan.fLo)) / Math.log(plan.fHi / plan.fLo));
-  return { cols, W: C.ml + cols + C.mr, H: C.head + plan.rows * (C.rowH + C.gap) + C.foot, top, yOf,
-    xy(t, f) { const c = Math.floor(t * C.pps); return [C.ml + (c % cols), top(Math.floor(c / cols)) + yOf(f)]; } };
+  const C = CHART, V = plan.V, z = V.z, cols = Math.round(V.pps * V.rowSec);
+  const top = (r) => (C.head + r * (V.rowH / z + C.gap) + 14) * z;
+  const yOf = (f) => V.rowH - 1 - Math.round(((V.rowH - 1) * Math.log(f / plan.fLo)) / Math.log(plan.fHi / plan.fLo));
+  return { cols, W: (C.ml + cols / z + C.mr) * z, H: (C.head + plan.rows * (V.rowH / z + C.gap) + C.foot) * z, top, yOf,
+    xy(t, f) { const c = Math.floor(t * V.pps); return [C.ml * z + (c % cols), top(Math.floor(c / cols)) + yOf(f)]; } };
 }
 
 // Draw the chart row by row. step() is awaited between slices so the page, and the live scheduler, keep running.
+// Lettering and rules are drawn in sheet units under a transform of z; the spectrogram itself is set pixel by pixel.
 async function chartDraw(cv, plan, audio, info, step) {
-  const C = CHART, G = chartGeo(plan), cols = G.cols, nb = C.rowH, SL = 100;
+  const C = CHART, V = plan.V, z = V.z, G = chartGeo(plan), cols = G.cols, nb = V.rowH, SL = Math.round(100 / z);
+  const colsU = cols / z, rowU = nb / z, ups = V.pps / z;
   const typed = (px, bold) => (bold ? '700 ' : '400 ') + px + 'px "Courier Prime", "Courier New", ui-monospace, monospace';
   const fmtT = (s) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
   cv.width = G.W; cv.height = G.H;
   const g = cv.getContext('2d');
-  g.fillStyle = 'rgb(' + PAPER.join(',') + ')'; g.fillRect(0, 0, G.W, G.H);
+  g.setTransform(z, 0, 0, z, 0, 0);
+  g.fillStyle = 'rgb(' + PAPER.join(',') + ')'; g.fillRect(0, 0, G.W / z, G.H / z);
   g.fillStyle = CHART_INK; g.textBaseline = 'alphabetic';
 
   // header: what this is, the patch in one line, and which ink is which
   g.font = '400 17px Michroma, "Avenir Next", "Segoe UI", sans-serif';
   g.fillText(('Phase Desk · ' + info.title).toUpperCase(), C.ml, 34);
   g.font = typed(13); g.textAlign = 'right';
-  g.fillText(fmtT(plan.dur) + ' from unison', C.ml + cols, 34);
+  g.fillText(fmtT(plan.dur) + ' from unison', C.ml + colsU, 34);
   g.textAlign = 'left';
   g.fillText(info.line, C.ml, 57);
   let lx = C.ml;
@@ -1066,8 +1085,8 @@ async function chartDraw(cv, plan, audio, info, step) {
     lx += 28 + g.measureText(info.legend[k]).width + 22;
   }
 
-  const bands = cqPlan(plan.sr, plan.fLo, plan.fHi, nb, C.Q), low = [];
-  for (const x of audio) { low.push(decimate4(x)); await step('reading the tape'); }
+  const bands = cqPlan(plan.sr, plan.fLo, plan.fHi, nb, C.Q), srcs = [];
+  for (const x of audio) { srcs.push(cqSources(x)); await step('reading the tape'); }
   const mags = new Float32Array(SL * nb), rgb = new Float32Array(cols * nb * 3), img = g.createImageData(cols, nb);
   const floor = C.ref * Math.pow(10, -C.range / 20);
   for (let r = 0; r < plan.rows; r++) {
@@ -1075,7 +1094,7 @@ async function chartDraw(cv, plan, audio, info, step) {
     for (let c = 0; c < audio.length; c++) {
       const ink = INKS[plan.chans[c]], wgt = plan.chans[c] === 'room' ? 0.45 : 1;
       for (let c0 = 0; c0 < cols; c0 += SL) {
-        cqColumns(audio[c], low[c], bands, C.pps, r * cols + c0, r * cols + c0 + SL, mags);
+        cqColumns(srcs[c], bands, V.pps, r * cols + c0, r * cols + c0 + SL, mags);
         for (let x = 0; x < SL; x++) for (let k = 0; k < nb; k++) {
           const m = mags[x * nb + k];
           if (m <= floor) continue;
@@ -1088,37 +1107,36 @@ async function chartDraw(cv, plan, audio, info, step) {
       }
     }
     for (let p = 0, q = 0; q < rgb.length; p += 4, q += 3) { img.data[p] = rgb[q]; img.data[p + 1] = rgb[q + 1]; img.data[p + 2] = rgb[q + 2]; img.data[p + 3] = 255; }
-    const y0 = G.top(r);
-    g.putImageData(img, C.ml, y0);
-    g.strokeStyle = 'rgba(42,38,34,0.35)'; g.lineWidth = 1; g.strokeRect(C.ml - 0.5, y0 - 0.5, cols + 1, nb + 1);
+    const y0 = G.top(r) / z;
+    g.putImageData(img, C.ml * z, G.top(r));
+    g.strokeStyle = 'rgba(42,38,34,0.35)'; g.lineWidth = 1; g.strokeRect(C.ml - 0.5, y0 - 0.5, colsU + 1, rowU + 1);
     g.fillStyle = CHART_INK; g.font = typed(11); g.textAlign = 'right';
-    g.fillText(fmtT(r * C.rowSec), C.ml - 7, y0 + 10);
+    g.fillText(fmtT(r * V.rowSec), C.ml - 7, y0 + 10);
     g.textAlign = 'left';
-    for (let s = 0; s <= C.rowSec; s++) g.fillRect(C.ml + Math.round(s * C.pps), y0 + nb + 1, 1, s % 5 ? 3 : 6);
+    for (let s = 0; s <= V.rowSec; s++) g.fillRect(C.ml + s * ups, y0 + rowU + 1, 1, s % 5 ? 3 : 6);
     // pitch ruler on the right: one tick for every note of the loop, with the lowest and highest named
     info.pitches.forEach((p, i) => {
-      const y = y0 + G.yOf(p.f);
-      g.fillRect(C.ml + cols + 2, y, i === 0 || i === info.pitches.length - 1 ? 6 : 3, 1);
-      if (i === 0 || i === info.pitches.length - 1) g.fillText(p.name, C.ml + cols + 10, y + 4);
+      const y = y0 + G.yOf(p.f) / z, end = i === 0 || i === info.pitches.length - 1;
+      g.fillRect(C.ml + colsU + 2, y, end ? 6 : 3, 1);
+      if (end) g.fillText(p.name, C.ml + colsU + 10, y + 4);
     });
     // where every voice is together
     for (const tu of [0.1, plan.unison]) {
-      if (tu == null || Math.floor((tu * C.pps) / cols) !== r) continue;
-      const x = C.ml + (Math.floor(tu * C.pps) % cols);
+      if (tu == null || Math.floor((tu * V.pps) / cols) !== r) continue;
+      const x = C.ml + (Math.floor(tu * V.pps) % cols) / z;
       g.beginPath(); g.moveTo(x - 4, y0 - 8); g.lineTo(x + 4, y0 - 8); g.lineTo(x, y0 - 2); g.fill();
       g.fillText('unison', x + 8, y0 - 3);
     }
   }
 
   g.fillStyle = CHART_INK; g.font = typed(12);
-  const fy = G.H - C.foot + 22, hz = (f) => (f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz');
-  g.fillText('Read like a page: each row is ' + C.rowSec + ' s, left to right, then the next row down. The ticks under a row are seconds.', C.ml, fy);
+  const fy = G.H / z - C.foot + 22, hz = (f) => (f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz');
+  g.fillText('Read like a page: each row is ' + V.rowSec + ' s, left to right, then the next row down. The ticks under a row are seconds.', C.ml, fy);
   g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + '. The marks high in a row are the strike of each note.', C.ml, fy + 18);
   g.fillText('Each ink is one channel, taken after its fader. Where voices sound together their inks mix and darken.', C.ml, fy + 36);
 }
 
-Object.assign(window.PhaseDesk, { chart: { CHART, INKS, PAPER, chartPlan, chartAudio, cqPlan, decimate4, cqColumns, chartGeo, chartDraw } });
-
+Object.assign(window.PhaseDesk, { chart: { CHART, VIEWS, INKS, PAPER, chartPlan, chartAudio, cqPlan, decimate4, cqSources, cqColumns, chartGeo, chartDraw } });
 /* ───────── interface ───────── */
 
 const $ = (id) => document.getElementById(id);
@@ -1643,7 +1661,7 @@ async function drawSpectrogram() {
   if (chartBusy) return;
   const say = (t) => { $('chartOut').textContent = t; };
   let plan = null;
-  try { plan = chartPlan(patch); } catch (e) { say('This browser cannot render sound off the air.'); return; }
+  try { plan = chartPlan(patch, document.querySelector('input[name=chartView]:checked').value); } catch (e) { say('This browser cannot render sound off the air.'); return; }
   if (!plan) { say('Nothing to draw: no voice is sounding.'); return; }
   chartBusy = true; $('chartDraw').disabled = true; $('chartDraw').setAttribute('aria-pressed', 'true');
   try {
@@ -1658,7 +1676,7 @@ async function drawSpectrogram() {
     const name = 'phase-desk-' + info.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
     if (chartURL) URL.revokeObjectURL(chartURL);
     chartURL = URL.createObjectURL(blob);
-    $('chartImg').alt = 'Spectrogram of ' + info.title + ', ' + info.line + ': ' + fmt(plan.dur) + ' from unison, one row for every ' + CHART.rowSec + ' seconds, each voice in its own ink.';
+    $('chartImg').alt = 'Spectrogram of ' + info.title + ', ' + info.line + ': ' + fmt(plan.dur) + ' from unison, one row for every ' + plan.V.rowSec + ' seconds, each voice in its own ink.';
     $('chartImg').src = chartURL; $('chartImg').hidden = false; $('chartCv').hidden = true;
     $('chartSave').href = chartURL; $('chartSave').download = name; $('chartKeys').hidden = false;
     chartFile = null;

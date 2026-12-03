@@ -237,7 +237,7 @@ footer { font: 400 0.8rem var(--font-typed); color: var(--muted); }
 /* the chart recorder: the patch drawn on paper, one ink per channel */
 .chart { gap: 14px; }
 .charthead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.charthead output { flex: 1 1 16ch; font-size: 0.86rem; line-height: 1.35; min-width: 0; }
+.charthead output { flex: 1 1 100%; font-size: 0.86rem; line-height: 1.35; min-width: 0; }
 .chartpaper { display: grid; gap: 12px; -webkit-user-select: auto; user-select: auto; }
 .chartpaper canvas, .chartpaper img { width: 100%; height: auto; display: block; background: #f4eede; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); -webkit-touch-callout: default; }
 a.key { text-decoration: none; }
@@ -361,7 +361,11 @@ a.key { text-decoration: none; }
   <section class="deck chart" aria-label="Chart recorder">
     <div class="charthead">
       <button class="key" id="chartDraw" type="button" aria-pressed="false"><i class="lamp"></i><span>Draw spectrogram</span></button>
-      <output id="chartOut" for="chartDraw">Plays this patch through from unison, off the air, and draws each voice in its own ink.</output>
+      <div class="bank" role="radiogroup" aria-label="How much to draw">
+        <label><input type="radio" name="chartView" id="view-close" value="close" checked><i></i><span>Close-up</span></label>
+        <label><input type="radio" name="chartView" id="view-long" value="long"><i></i><span>Long view</span></label>
+      </div>
+      <output id="chartOut" for="chartDraw">Plays this patch through from unison, off the air, and draws each voice in its own ink. Close-up is the first 1:30 at twice the detail. Long view runs until the voices meet again, up to 3:12.</output>
     </div>
     <div class="chartpaper" id="chartPaper" hidden>
       <canvas id="chartCv" aria-hidden="true"></canvas>
@@ -380,7 +384,7 @@ a.key { text-decoration: none; }
     <p>The desk mixes the voices. Tap a name on the tape strip to bring up that channel's knobs, and tap a blank panel to add a voice. Turn a knob by dragging up or down on it. Double-tap any knob or fader to reset it. The result channel picks out notes where voices coincide.</p>
     <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
     <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
-    <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. It runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
+    <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
   </section>
   <footer>Phase Desk · built with Claude · December 2026</footer>

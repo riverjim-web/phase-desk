@@ -522,7 +522,7 @@ async function drawSpectrogram() {
   if (chartBusy) return;
   const say = (t) => { $('chartOut').textContent = t; };
   let plan = null;
-  try { plan = chartPlan(patch); } catch (e) { say('This browser cannot render sound off the air.'); return; }
+  try { plan = chartPlan(patch, document.querySelector('input[name=chartView]:checked').value); } catch (e) { say('This browser cannot render sound off the air.'); return; }
   if (!plan) { say('Nothing to draw: no voice is sounding.'); return; }
   chartBusy = true; $('chartDraw').disabled = true; $('chartDraw').setAttribute('aria-pressed', 'true');
   try {
@@ -537,7 +537,7 @@ async function drawSpectrogram() {
     const name = 'phase-desk-' + info.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
     if (chartURL) URL.revokeObjectURL(chartURL);
     chartURL = URL.createObjectURL(blob);
-    $('chartImg').alt = 'Spectrogram of ' + info.title + ', ' + info.line + ': ' + fmt(plan.dur) + ' from unison, one row for every ' + CHART.rowSec + ' seconds, each voice in its own ink.';
+    $('chartImg').alt = 'Spectrogram of ' + info.title + ', ' + info.line + ': ' + fmt(plan.dur) + ' from unison, one row for every ' + plan.V.rowSec + ' seconds, each voice in its own ink.';
     $('chartImg').src = chartURL; $('chartImg').hidden = false; $('chartCv').hidden = true;
     $('chartSave').href = chartURL; $('chartSave').download = name; $('chartKeys').hidden = false;
     chartFile = null;

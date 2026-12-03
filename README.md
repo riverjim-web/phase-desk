@@ -19,7 +19,8 @@ back around to unison.
 - **Breathe** slows the pulse as the voices come together and lets it pick up as they part. Tempo
   only: the pitch stays put.
 - **Draw spectrogram** plays the patch through silently and plots it: time across, pitch up, each
-  voice in its own ink, wrapped into rows like a page. Save the picture to show the piece to
+  voice in its own ink, wrapped into rows like a page. Close-up is the first 1:30 at twice the
+  detail; Long view runs until the voices meet again. Save the picture to show the piece to
   someone who cannot listen to it.
 - **Result** is a resulting-pattern channel: it doubles notes where voices coincide.
 
