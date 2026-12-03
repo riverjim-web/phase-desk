@@ -516,7 +516,7 @@ function createEngine(ctx, dest, opt) {
   refresh(0, true);
   if (roomWanted()) roomBuild(0);
 
-  return { P, R, S, B, stretch: () => (B.on ? B.m : 1), strips, nodes: { mix, pre, comp, trim, out: clip, outMeter }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
+  return { P, R, S, B, stretch: () => (B.on ? B.m : 1), strips, nodes: { mix, pre, comp, trim, out: clip, outMeter, roomOut }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
     start(now) { realign(now, true); } };
 }
 

@@ -15,7 +15,8 @@ index.html        built page, one self-contained file; this is what Pages serves
 build.py          concatenates src/ into index.html
 src/head.html     doctype, CSS, body markup, opening <script>
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
-src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport
+src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
+src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
 tests/            offline audio tests and a touch test (see below)
 ```
 
@@ -55,6 +56,18 @@ notes in score order across the voices and places each on the clock through `bre
 stepped from onset to onset, so the result never depends on when the scheduler ran. The warp slows
 the drift along with the pulse, so voices linger near unison. `predictBreath()` runs the same warp
 forward for the countdown. With `breathe` at 0 the original loop runs untouched (invariant 1).
+
+**Chart recorder.** Draw spectrogram shows the piece to someone who cannot listen to it (the owner
+hands the picture to other Claudes). `chartPlan()` picks the sounding strips, asks a throwaway
+engine when the voices next meet, and sets the length (rows of 12 s, at most 16) and the pitch
+span. `chartAudio()` renders the patch from unison through the real engine in an
+`OfflineAudioContext` at 16 kHz, ticked every 25 ms like the live page, one mono channel per
+strip after its fader plus the room return. `chartDraw()` runs a constant-Q analysis (Hann
+windows 17 cycles long, 110 ms at most; bands under about 1 kHz read from a copy decimated by
+four) and multiplies each strip's ink onto paper, so coinciding voices darken. Full ink is 0.2,
+one note at 0 dB; the paper shows 46 dB below that. Drawing yields to the page every 8 ms so the
+live scheduler keeps running. The picture is 1290 px wide and explains itself in its header and
+footer. Nothing here is in the live signal path.
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -109,6 +122,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_null.py` | Classic equals the original Phase (transcribed in `harness.js`), before any master processing | residual below -60 dB |
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
+| `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end; every switch; the oscillator cap under overload. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -128,6 +142,11 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   untested by a listener.
 - **Breathe by ear.** Built 2026-12-03 and proven only by measurement. The depth range (to 50%),
   the 2-note width and the 1.5 s smoothing were chosen by reasoning; nobody has heard them yet.
+- **The chart on a phone.** Built 2026-12-03. It draws correctly in Playwright's WebKit build (4 s
+  for Classic), which shares Safari's audio code, but nobody has run it on an iPhone. Unknowns:
+  how long five channels take there, memory (up to 192 s x 6 channels at 16 kHz, about 74 MB),
+  whether live playback stutters while it draws, and whether long-press, Save picture and Share
+  all work in Safari. Share only appears where `navigator.canShare` accepts a file.
 - **Safari and iOS: mostly cleared.** On 2026-12-03 the owner played the Pages build in Safari on
   an iPhone: it sounds right, plays with the ringer switch on silent, and keeps playing with the
   screen locked. Still unknown: performance with many oscillators (four voices plus result).

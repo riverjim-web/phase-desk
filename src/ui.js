@@ -498,6 +498,60 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 
+/* chart recorder */
+let chartBusy = false, chartURL = null, chartFile = null;
+function chartInfo(plan) {
+  const P = plan.P, sp = P.varispeed || 0, pick = document.querySelector('input[name=preset]:checked');
+  let title = 'custom patch';
+  if (pick) title = pick.parentNode.textContent.trim() + (JSON.stringify(P) === JSON.stringify(clone(PRESETS[pick.value])) ? '' : ', edited');
+  const line = ['♩ = ' + P.tempo, NOTE[((P.root % 12) + 12) % 12] + ' ' + SCALES[P.scale].name.toLowerCase(), P.pattern.length + ' steps', P.mode === 'step' ? 'step + hold' : 'gradual'];
+  if (P.breathe > 0.005) line.push('breathe −' + Math.round(P.breathe * 100) + '%');
+  if (sp) line.push('varispeed ' + SPEED.text(sp));
+  if (P.tape) line.push('tape on');
+  const legend = { r: 'result', room: 'room' }, seen = {};
+  for (const k of plan.chans) {
+    if (k === 'r' || k === 'room') continue;
+    const v = P.voices[+k];
+    legend[k] = LABEL[k] + ', ' + (v.drift ? 'gains a note every ' + v.drift + ' s' : 'steady');
+    for (const d of P.pattern) if (d != null) seen[degToMidi(P, d) + 12 * v.oct] = 1;
+  }
+  const pitches = Object.keys(seen).map(Number).sort((a, b) => a - b).map((m) => { const f = 440 * Math.pow(2, (m - 69) / 12) * speedOf(P); return { f, name: sp ? Math.round(f) + ' Hz' : midiName(m) }; });
+  return { title, line: line.join(' · '), legend, pitches };
+}
+async function drawSpectrogram() {
+  if (chartBusy) return;
+  const say = (t) => { $('chartOut').textContent = t; };
+  let plan = null;
+  try { plan = chartPlan(patch); } catch (e) { say('This browser cannot render sound off the air.'); return; }
+  if (!plan) { say('Nothing to draw: no voice is sounding.'); return; }
+  chartBusy = true; $('chartDraw').disabled = true; $('chartDraw').setAttribute('aria-pressed', 'true');
+  try {
+    say('rolling tape');
+    const audio = await chartAudio(plan, (t) => say('rolling tape, ' + fmt(t) + ' of ' + fmt(plan.dur)));
+    $('chartPaper').hidden = false; $('chartCv').hidden = false; $('chartImg').hidden = true; $('chartKeys').hidden = true;
+    let last = performance.now();
+    const step = async (msg) => { if (performance.now() - last < 8) return; say(msg); await new Promise((r) => setTimeout(r, 0)); last = performance.now(); };
+    const info = chartInfo(plan);
+    await chartDraw($('chartCv'), plan, audio, info, step);
+    const blob = await new Promise((res) => $('chartCv').toBlob(res, 'image/png'));
+    const name = 'phase-desk-' + info.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+    if (chartURL) URL.revokeObjectURL(chartURL);
+    chartURL = URL.createObjectURL(blob);
+    $('chartImg').alt = 'Spectrogram of ' + info.title + ', ' + info.line + ': ' + fmt(plan.dur) + ' from unison, one row for every ' + CHART.rowSec + ' seconds, each voice in its own ink.';
+    $('chartImg').src = chartURL; $('chartImg').hidden = false; $('chartCv').hidden = true;
+    $('chartSave').href = chartURL; $('chartSave').download = name; $('chartKeys').hidden = false;
+    chartFile = null;
+    try { const f = new File([blob], name, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) chartFile = f; } catch (e) { /* sharing is a nicety */ }
+    $('chartShare').hidden = !chartFile;
+    say(fmt(plan.dur) + ' from unison' + (plan.unison != null && plan.unison < plan.dur ? ', together again at ' + fmt(plan.unison) : '') + '. Long-press the picture or use the keys to keep it.');
+  } catch (e) {
+    say('The chart could not be drawn: ' + ((e && e.message) || e));
+  }
+  chartBusy = false; $('chartDraw').disabled = false; $('chartDraw').setAttribute('aria-pressed', 'false');
+}
+$('chartDraw').addEventListener('click', drawSpectrogram);
+$('chartShare').addEventListener('click', () => { if (chartFile) navigator.share({ files: [chartFile], title: 'Phase Desk' }).catch(() => {}); });
+
 /* keep the patch across a republish while the page is open */
 const hot = window.claude && window.claude.hot;
 function boot(data) {

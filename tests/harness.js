@@ -163,5 +163,28 @@ window.T = (() => {
     return { log, nows, preds, sr, frames: buf.length, maxOsc: st.maxOsc, peakOscNow: peakOsc, stolen: st.stolen, ms: performance.now() - t0 };
   }
 
-  return { nullTest, render };
+  // The chart recorder: its own offline render (uploaded per channel) and its picture, sampled at the given (time, frequency) points.
+  async function chart(spec) {
+    const CH = PD.chart, plan = CH.chartPlan(PD.clone(spec.patch || PD.PRESETS[spec.preset]));
+    const audio = await CH.chartAudio(plan);
+    for (let c = 0; c < audio.length; c++) await put(spec.name + '_' + plan.chans[c] + '.f32', audio[c]);
+    const cv = document.createElement('canvas');
+    const info = { title: 'test', line: '', legend: { 0: 'one', 1: 'two', 2: 'three', 3: 'four', r: 'result', room: 'room' }, pitches: [] };
+    await CH.chartDraw(cv, plan, audio, info, async () => {});
+    const G = CH.chartGeo(plan), g = cv.getContext('2d');
+    const px = (spec.points || []).map(([t, f]) => { const [x, y] = G.xy(t, f); return Array.from(g.getImageData(x, y, 1, 1).data).slice(0, 3); });
+    return { plan: { sr: plan.sr, chans: plan.chans, rows: plan.rows, dur: plan.dur, fLo: plan.fLo, fHi: plan.fHi, unison: plan.unison },
+      size: [cv.width, cv.height], geo: [G.W, G.H], px, paper: CH.PAPER, chart: CH.CHART };
+  }
+
+  // The chart's analysis alone, on a signal of gated sines made here.
+  function cq(spec) {
+    const CH = PD.chart, sr = spec.sr, x = new Float32Array(Math.round(sr * spec.dur));
+    for (const s of spec.tones) for (let n = Math.round(s.t0 * sr); n < Math.round(s.t1 * sr); n++) x[n] += s.a * Math.sin((2 * Math.PI * s.f * n) / sr);
+    const bands = CH.cqPlan(sr, spec.fLo, spec.fHi, spec.nb, CH.CHART.Q), cols = Math.floor(spec.dur * spec.pps), out = new Float32Array(cols * spec.nb);
+    CH.cqColumns(x, CH.decimate4(x), bands, spec.pps, 0, cols, out);
+    return { freqs: bands.map((b) => b.f), low: bands.map((b) => b.low), cols, mags: Array.from(out) };
+  }
+
+  return { nullTest, render, chart, cq };
 })();
