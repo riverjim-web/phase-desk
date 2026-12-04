@@ -327,7 +327,7 @@ with session() as page:
     # ---- M5: the vibraphone
     Cv = R.from_page(m, "vibraphone")
     # aluminium from the handbook, bar size chosen; everything else fitted to the Iowa vibraphone recordings (calibration/vibes_fit.py)
-    VIBE = dict(E=70e9, rho=2700, b=0.05, h=0.0127, gammaB=2.9, eta=0, gamma1=0.76, radK=27.5, radF=2500, radP=6.4, tubeR=0.025, gap=0.28, tubeQx=190, tubeEnd=1.6, tubeFlat=36, dipole=0.0123)
+    VIBE = dict(E=70e9, rho=2700, b=0.05, h=0.0127, gammaB=2.9, eta=0, gamma1=0.76, radK=27.5, radF=2500, radP=6.4, tubeR=0.025, gap=0.31, tubeQx=190, tubeEnd=1.6, tubeFlat=33, tubeFlatP=0.54, dipole=0.0138)
     okv0 = check("M5 vibraphone constants", all(Cv[k] == v for k, v in VIBE.items()), "aluminium from the handbook; losses, tube and direct sound as fitted")
     vshapes = {}
 
@@ -362,7 +362,7 @@ with session() as page:
     # In the frame turning with the bar: A' = -ab A + i g B (bar), B' = -(at + i D) B + i g A (tube, D rad/s slower), from A = 1, B = 0.
     from scipy.integrate import solve_ivp
     f1 = 440 * 2 ** ((60 - 69) / 12); Sv = vshp(f1); Bv = R.bar(Cv, Sv, f1); Tv = R.tube(Cv, Sv, Bv, f1)
-    ab, at_, g = Bv["al"][0], Tv["at"], Tv["g"]; D = 2 * np.pi * f1 * (1 - 2 ** (-Cv["tubeFlat"] / 1200))
+    ab, at_, g = Bv["al"][0], Tv["at"], Tv["g"]; D = 2 * np.pi * f1 * (1 - 2 ** (-33 / 1200))     # C4's tube: 33 cents below its bar
 
     def rings(Dq):
         sol = solve_ivp(lambda t, u: [-ab * u[0] + 1j * g * u[1], -(at_ + 1j * Dq) * u[1] + 1j * g * u[0]], [0, 0.6], [1 + 0j, 0j], method="DOP853", rtol=1e-12, atol=1e-14, dense_output=True)

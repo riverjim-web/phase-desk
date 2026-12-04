@@ -17,7 +17,7 @@ def from_page(m, inst="marimba"):
     B, M, A = m["BARS"][inst], m["MALLET"], m["AIR"]
     C = {k: B[k] for k in ("E", "rho", "b", "h", "gammaB", "eta", "depth", "width", "power", "tubeR", "gap", "tubeQx")}
     C["cuts"], C["cutFrom"] = B.get("cuts"), B.get("cutFrom", 0)
-    C.update({k: B[k] for k in ("gamma1", "radK", "radF", "radP", "tubeFlat", "tubeEnd", "dipole") if k in B})   # a metal bar's extra constants
+    C.update({k: B[k] for k in ("gamma1", "radK", "radF", "radP", "tubeFlat", "tubeFlatP", "tubeEnd", "dipole") if k in B})   # a metal bar's extra constants
     C.update({k: M[k] for k in ("kSoft", "kHard", "mSoft", "mHard", "v0", "pSoft", "pHard", "dref", "lift0", "lift1", "jRef")})
     C.update(c=A["c"], air=A["rho"], earAlong=A["along"], earUp=A["up"], modes=m["BAR_MODES"], spots=m["SPOTS"])
     if "ear" in B: C.update(earAlong=B["ear"][0], earUp=B["ear"][1])
@@ -100,7 +100,8 @@ def tube(C, S, B, f1):
         # a tube tuned below its bar: bar and tube as two coupled rings, the tube's turning D rad/s slower. The pair's two rates are the
         # roots of (s - ab)(s - at - iD) + g^2 = 0: the slow one is the bar's ring with the tube drawing on it, and the tube's answer
         # builds as (1 - exp(-dd t)) / dd with dd complex: it swells, overshoots and settles, turning against the bar as it does
-        D = w * (1 - 2 ** (-C['tubeFlat'] / 1200))
+        flat = C['tubeFlat'] * (f1 / (440 * 2 ** (-9 / 12))) ** C.get('tubeFlatP', 0)     # cents below the bar: tubeFlat at C4, more for shorter tubes
+        D = w * (1 - 2 ** (-flat / 1200))
         r = np.sqrt(((at_ - ab + 1j * D) / 2) ** 2 - g * g)
         if r.real < 0: r = -r
         slow = (ab + at_ + 1j * D) / 2 - r

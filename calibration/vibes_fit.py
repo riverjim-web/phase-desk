@@ -2,7 +2,8 @@
  1. how fast the second and third partials die, against their frequency: a floor, a steep rise, a plateau
  2. the tube: how far below its bar it sits, and how fast it answers across pitch (walls, open end, extra loss)
  3. the fundamental: its own loss, what the tube draws from it (the coupling), and how much of it is heard straight from the bar
-usage: vibes_fit.py <tests dir> <iowa_vibraphone.json> <cuts.json from cuts.py> [json of constants to hold instead of fitting]"""
+usage: vibes_fit.py <tests dir> <iowa_vibraphone.json> <cuts.json> [json of constants to hold instead of fitting]
+cuts.json is what cuts.py prints after the word TABLE on its last line."""
 import sys, json, os, warnings
 import numpy as np
 from scipy.optimize import least_squares
@@ -12,7 +13,7 @@ warnings.simplefilter('ignore')
 res = json.load(open(sys.argv[2])); CUTS = json.load(open(sys.argv[3])); hold = json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
 from vibes import tube_seen
 C0 = dict(E=70e9, rho=2700.0, b=0.05, h=0.0127, gammaB=2.9, eta=0.0, gamma1=0.8, radK=23.5, radF=2390.0, radP=6.65, depth=0.6, width=0.524098, power=3.173226, cuts=CUTS['cuts'], cutFrom=CUTS['from'],
-          tubeR=0.025, gap=0.2, tubeQx=190.0, tubeEnd=1.6, tubeFlat=36.0, kSoft=3e5, kHard=4.2e8, mSoft=0.03, mHard=0.012, v0=1.5, pSoft=2.25, pHard=1.5, dref=8e-4, lift0=0.008, lift1=0.01, jRef=0.06,
+          tubeR=0.025, gap=0.2, tubeQx=190.0, tubeEnd=1.6, tubeFlat=33.0, tubeFlatP=0.54, kSoft=3e5, kHard=4.2e8, mSoft=0.03, mHard=0.012, v0=1.5, pSoft=2.25, pHard=1.5, dref=8e-4, lift0=0.008, lift1=0.01, jRef=0.06,
           c=343.0, air=1.2, earAlong=0.25, earUp=0.6, modes=12, spots=dict(center=0.5, off=0.4, node=-1, edge=0.04))
 midis = sorted(int(k) for k in res); SH = {}
 def shape(m):
@@ -46,16 +47,19 @@ C1 = dict(C0, gammaB=round(gB, 1), radK=round(rK, 1), radF=round(rF, -1), radP=r
 
 # 2. the tube
 seen = [m for m in midis if tube_seen(res[str(m)])]
-cents = np.array([res[str(m)]['tube']['cents'] for m in seen]); flat = float(np.median(cents))
+cents = np.array([res[str(m)]['tube']['cents'] for m in seen]); flat = float(np.median(cents)); C4 = 440 * 2 ** (-9 / 12)
 f = np.array([res[str(m)]['tube']['f1'] for m in seen]); d = np.array([res[str(m)]['tube']['rate'] + res[str(m)]['decay1'] for m in seen])
 def tube_rate(p, a=C0['tubeR']):
     ka = 2 * np.pi * f * a / 343; return np.pi * f * (1 / p[0] + p[1] * ka * ka / (np.pi * (1 + ka * ka)) + (343 * 3e-5) / (np.pi * a * np.sqrt(f)))
 s2 = least_squares(lambda q: np.log(tube_rate(np.exp(q)) / d), np.log([100, 1.5]), loss='soft_l1', f_scale=0.3); Qx, end = np.exp(s2.x); r2 = np.log(tube_rate([Qx, end]) / d)
 s2b = least_squares(lambda q: np.log(tube_rate([np.exp(q[0]), 1.0]) / d), np.log([100]), loss='soft_l1', f_scale=0.3); r2b = np.log(tube_rate([np.exp(s2b.x[0]), 1.0]) / d)
 print(f"2. tubes: {len(seen)} of {len(midis)} seen clearly (notes {seen[0]} to {seen[-1]})")
-print(f"   below their bars by {flat:.1f} cents (median; quartiles {np.percentile(cents, 25):.0f} and {np.percentile(cents, 75):.0f})")
+fc = np.array([res[str(m)]['tube']['f1'] for m in seen])
+sf = least_squares(lambda p: np.log(p[0] * (fc / C4) ** p[1] / cents), [36, 0.5], loss='soft_l1', f_scale=0.3); rf = np.log(sf.x[0] * (fc / C4) ** sf.x[1] / cents)
+print(f"   below their bars by {flat:.1f} cents (median; quartiles {np.percentile(cents, 25):.0f} and {np.percentile(cents, 75):.0f}); one value misses by x{np.exp(np.median(np.abs(np.log(flat / cents)))):.2f} in the median")
+print(f"   more for the shorter tubes: tubeFlat {sf.x[0]:.1f} cents at C4, rising as pitch to the power tubeFlatP {sf.x[1]:.2f}; median miss x{np.exp(np.median(np.abs(rf))):.2f}")
 print(f"   answering rate = pi f (1/tubeQx + tubeEnd x open end + walls): tubeQx {Qx:.0f}, tubeEnd {end:.2f}; median miss x{np.exp(np.median(np.abs(r2))):.2f}  (with a bare pipe end, tubeEnd 1: tubeQx {np.exp(s2b.x[0]):.0f}, miss x{np.exp(np.median(np.abs(r2b))):.2f})")
-C2 = dict(C1, tubeFlat=round(flat), tubeQx=round(Qx, -1), tubeEnd=round(end, 1)); C2.update({k: v for k, v in hold.items() if k in ('tubeFlat', 'tubeQx', 'tubeEnd')})
+C2 = dict(C1, tubeFlat=round(sf.x[0]), tubeFlatP=round(sf.x[1], 2), tubeQx=round(Qx, -1), tubeEnd=round(end, 1)); C2.update({k: v for k, v in hold.items() if k in ('tubeFlat', 'tubeFlatP', 'tubeQx', 'tubeEnd')})
 
 # 3. the fundamental: ring of all notes; share of direct sound where the tube is seen
 def parts(C, m):
@@ -81,4 +85,4 @@ print("\nnote    ring s: real / model      tube answers /s: real / model    turn
 for m in midis[::3]:
     T, ratio, B = parts(C4, m); r = res[str(m)]; q = r['tube']; ok = tube_seen(r)
     print(f"{m:3d}     {6.908 / r['decay1']:5.1f} / {6.908 / T['a_s']:5.1f}            " + (f"{q['rate']:6.1f} / {T['dd'].real:6.1f}             {q['below_hz']:5.2f} / {T['dd'].imag / (2 * np.pi):5.2f}             {q['tube'] / q['direct']:5.1f} / {ratio:5.1f}" if ok else f"     - / {T['dd'].real:6.1f}                 - / {T['dd'].imag / (2 * np.pi):5.2f}                 - / {ratio:5.1f}"))
-print("\nCONSTANTS", json.dumps({k: C4[k] for k in ('gammaB', 'gamma1', 'radK', 'radF', 'radP', 'tubeFlat', 'tubeQx', 'tubeEnd', 'gap', 'dipole')}))
+print("\nCONSTANTS", json.dumps({k: C4[k] for k in ('gammaB', 'gamma1', 'radK', 'radF', 'radP', 'tubeFlat', 'tubeFlatP', 'tubeQx', 'tubeEnd', 'gap', 'dipole')}))

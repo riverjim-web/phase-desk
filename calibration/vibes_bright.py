@@ -1,6 +1,6 @@
 """Which mallet the recorded vibraphone was played with: the model's 4x, 10x and knock levels for every head, measured like the
 recordings (calibration/vibes.py), against the recorded notes. Also how the fundamental starts: time to its peak and how much is there early.
-usage: vibes_bright.py <tests dir> <iowa_vibraphone.json> <cuts.json> <cache dir> [json of constants to change] [strike spot, default 0.4]"""
+usage: vibes_bright.py <tests dir> <iowa_vibraphone.json> <cuts.json> <cache dir> [json of constants to change] [strike spot, default 0.47]"""
 import sys, json, os, pickle, hashlib, warnings
 from multiprocessing import Pool
 import numpy as np
@@ -8,9 +8,9 @@ sys.path.insert(0, sys.argv[1]); sys.path.insert(0, os.path.dirname(os.path.absp
 import mallet_ref as R
 from vibes import vnote
 warnings.simplefilter('ignore')
-real = json.load(open(sys.argv[2])); CUTS = json.load(open(sys.argv[3])); over = json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}; X = float(sys.argv[6]) if len(sys.argv) > 6 else 0.4
+real = json.load(open(sys.argv[2])); CUTS = json.load(open(sys.argv[3])); over = json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}; X = float(sys.argv[6]) if len(sys.argv) > 6 else 0.47   # just off the center, where the recordings are matched best (0.4, 0.45, 0.47 and 0.5 were tried)
 C0 = dict(E=70e9, rho=2700.0, b=0.05, h=0.0127, gammaB=2.9, eta=0.0, gamma1=0.76, radK=27.5, radF=2500.0, radP=6.4, depth=0.6, width=0.524098, power=3.173226, cuts=CUTS['cuts'], cutFrom=CUTS['from'],
-          tubeR=0.025, gap=0.28, tubeQx=190.0, tubeEnd=1.6, tubeFlat=36.0, dipole=0.0123, kSoft=3e5, kHard=4.2e8, mSoft=0.03, mHard=0.012, v0=1.5, pSoft=2.25, pHard=1.5, dref=8e-4, lift0=0.008, lift1=0.01, jRef=0.06,
+          tubeR=0.025, gap=0.31, tubeQx=190.0, tubeEnd=1.6, tubeFlat=33.0, tubeFlatP=0.54, dipole=0.0138, kSoft=3e5, kHard=4.2e8, mSoft=0.03, mHard=0.012, v0=1.5, pSoft=2.25, pHard=1.5, dref=8e-4, lift0=0.008, lift1=0.01, jRef=0.06,
           c=343.0, air=1.2, earAlong=0.25, earUp=0.6, modes=12, spots=dict(center=0.5, off=0.4, node=-1, edge=0.04))
 C0.update(over)
 midis = list(range(48, 90, 3)); heads = list(range(1, 16)); sr = 48000

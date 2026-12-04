@@ -131,13 +131,14 @@ the marimba does not have (the marimba's arithmetic is untouched):
   partial above the fundamental dies at `gammaB/2 + radK·u/(1+u)` per second, `u = (f/radF)^radP`:
   1.4 a second below 1 kHz, 7 at 2 kHz, 29 above 4 kHz. The fundamental is left out of this law:
   it loses `gamma1/2` (0.38 a second) and what its tube draws.
-- *A tube tuned below its bar* (`tubeFlat`, in cents; 36). Bar and tube are two coupled rings.
+- *A tube tuned below its bar* (`tubeFlat`, 33 cents at C4, rising as pitch to the power
+  `tubeFlatP`, 0.54: 23 cents at C3, 49 at C5). Bar and tube are two coupled rings.
   `barTube()` solves the pair's two complex rates; the slow one is the bar's ring, and the tube's
   answer builds as `(1 - exp(-dd·t)) / dd` with `dd` complex, so it swells, overshoots and settles
   while turning against the bar. `barRender()` carries that as a second turning arrow. The pull of
   the tube on the bar's own pitch (a fraction of a cent) is left out: a bar sounds the pitch it is
   asked for. `tubeEnd` scales what the tube's mouth radiates (1 would be a bare pipe end).
-- *A shorter path between the bar's two faces* (`dipole`, 1.23 cm in place of the 5 cm width),
+- *A shorter path between the bar's two faces* (`dipole`, 1.38 cm in place of the 5 cm width),
   which sets how much of the bar's own sound reaches the ear beside its tube's.
 The bars are graduated like the marimba's (`tune`, `cuts`), on this instrument's own lines: the
 third partial holds 10x up to E4 and the second holds 4x up to G#5. Level for a tube off pitch:
@@ -275,7 +276,7 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   What the recordings showed, and what was fitted:
   - Ring. A bar left alone rings 12 to 23 s (to -60 dB) up to C5 and 7 to 20 s above, bar by bar,
     with medians of 18, 19, 11 and 12 s for the four octaves. The first build's guess died in 2 s
-    at the top. `gamma1` 0.76 and `gap` 0.28 give 18 s at C3 falling to 11 s at the top. The ring
+    at the top. `gamma1` 0.76 and `gap` 0.31 give 18 s at C3 falling to 11 s at the top. The ring
     holds `gap` only loosely (0.15 to 0.4 fit nearly as well).
   - Tuning. The second partial holds 4x up to G#5 and then falls 0.05 a semitone (3.6 at F6); the
     third holds 10x up to E4 and falls 0.141 a semitone (6.5 at F6). All 42 bars are solved for
@@ -292,7 +293,10 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
     bending waves in the bar outrun sound in air.
   - The tubes (`tube_id`: bar and tube as two coupled rings, fitted to the first 0.6 s of each
     fundamental's turning arrow). 29 of 42 show clearly, C3 to G#5. Every one is tuned below its
-    bar: 19 to 85 cents, quartiles 25 and 48, median 36. A flat tube fits the start of the note
+    bar: 19 to 85 cents, quartiles 25 and 48, median 36, and more for the shorter tubes (25 in
+    the bottom octave, 47 above it). One value misses the 29 by a factor of 1.35 in the median; 33
+    cents at C4 rising as pitch to the power 0.54 misses by 1.19, and that is what the page uses.
+    A flat tube fits the start of the note
     within 3 to 5 %; a tube on pitch misses by 10 to 17 % in the low and middle octaves. Tubes are
     sharper resonators than the first guess: Q 58 at C3 falling to about 15 at G#5 (`tubeQx` 190
     and `tubeEnd` 1.6 follow that within 12 % in the median). Players' forums describe tuning
@@ -300,17 +304,20 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
     was found in one search. These recordings say below.
   - Direct sound. Where a tube shows, the fundamental is nearly all tube: what is there at once
     is 6 to 20 % of the settled level. With the bar's width as the path between its faces the
-    model's direct sound was four times too strong beside the tube's; `dipole` 1.23 cm puts the
-    median right. Note by note the ratio scatters by a factor of 1.8.
+    model's direct sound was three times too strong beside the tube's; `dipole` 1.38 cm puts the
+    median right. Note by note the ratio scatters by a factor of 1.5.
   - Mallet (`vibes_bright.py`, 14 notes, levels of the 4x and 10x partials and the knock): head 7
-    of the 16, landing just off the center (0.47 of the length), at a median distance of 5.8 dB;
-    heads 6 and 8 are within 1 dB of that. With the strike at the page's "off" spot (0.4) the
-    distance is 6.7 dB and the low bars' 4x partial is 11 dB too strong.
+    of the 16, landing just off the center (0.47 of the length), at a median distance of 5.4 dB
+    (heads 6 and 8: 5.9 and 6.7). With head 7 the 4x and 10x partials and the knock are within
+    about 1 dB in the median below A#4. Strikes at 0.4, 0.45 and 0.5 fit worse: at the page's
+    "off" spot (0.4) the low bars' 4x partial is 11 dB too strong, and at the center it is gone.
   Where the model still differs from the recordings:
-  1. The swell is too quick at the bottom and too slow in the middle: time to the fundamental's
-     peak, real against model, 226 / 139 ms at C3, 93 / 85 at A3, 37 / 59 at D#4, 26 / 40 at A4.
+  1. The swell follows the median tube: time to the fundamental's peak, real against model, is
+     226 / 199 ms at C3, 93 / 98 at A3, 68 / 76 at C4, 26 / 34 at A4. Single bars differ more
+     (D#4: 37 / 59).
   2. Above A#4 the model's knock is about 15 dB quieter than the recordings' (the same was seen
-     on the marimba and may be the recordings' noise; not looked into).
+     on the marimba and may be the recordings' noise; not looked into), and its 10x partial is
+     about 8 dB stronger, where both are 30 dB or more below the note.
   3. From F5 up most recorded bars show no swell at all. Either their tubes answer too fast to
      see or they do little; the recordings cannot say. The model keeps a tube under every bar.
   4. With one mallet the recorded top octave is 3 to 5 dB quieter than C4; the model's is 9 to
@@ -363,7 +370,7 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - On 2026-12-03 the owner asked for a link from the page to the repo so agents that only fetch
   the page can find the notes. The footer and the meta description carry it; the repo address is
   the one place the account name appears. `charts/` holds sample pictures for the README (Classic
-  twice, Rosewood once), made with the page's own key; redraw them if the chart's look changes.
+  twice, Rosewood once, Alloy once), made with the page's own key; redraw them if the chart's look changes.
 - On 2026-12-04 the owner asked for physically modelled mallet instruments and agreed the order:
   marimba first (done), then vibraphone (built and fitted to recordings the same day; no motor yet), then claves or woodblock. He also agreed that on a mallet
   channel Tone becomes the mallet and Strike becomes where on the bar it lands. Design choice made
