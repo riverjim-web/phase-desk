@@ -106,12 +106,16 @@ end) were written from memory of the textbooks and not looked up.
 What was written in and what came out by itself (the layout of this note follows the owner's
 bagpipe project, Ùrlar, whose `MODEL.md` separates the two):
 - *Written:* the 1 : 4 : 10 tuning (the cut was solved for it, as a maker carves for it), the loss
-  law, the level rule.
+  law, the level rule, and the differences between strokes: with Strokes on Varied a channel plays
+  five strokes (`HAND` in `src/mallet.js`: up to 7 % faster or slower, up to 1 cm from the aim) in
+  a shuffled order that never repeats one straight away. The sizes are chosen, not measured.
 - *Emerged:* how long the mallet stays on the bar (4.4 ms for the softest head down to 0.17 ms for
   the hardest, at A4) and with it the brightness; a soft mallet on a short bar taking the note
   back out as it leaves, so the bar hardly speaks; a blow at the center giving no 4x partial and a
   blow at the node giving no fundamental; low notes swelling more slowly than high ones; the tube
-  shortening the ring (A4: 1.5 s for the bar alone, 1.3 s over its tube).
+  shortening the ring (A4: 1.5 s for the bar alone, 1.3 s over its tube); what a varied stroke
+  sounds like: each is a full strike of its own, so the faster one is also shorter on the bar and
+  brighter, and the one that lands nearer the center has less of the 4x partial.
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -167,7 +171,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
-| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -223,8 +227,9 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   low bar is struck again within 0.2 s, and by under 1 % in Rosewood, where a bar rests 0.7 s or
   more); the tubes of other bars answering a partial (the tube two octaves up sits on the 4x
   partial); the frame. Each channel is its own instrument, so nothing couples two voices but
-  the room. Small differences from stroke to stroke (speed, spot) would add more life than any of
-  these and are not modelled either: every stroke of a note is identical.
+  the room. Small differences from stroke to stroke (speed, spot) add more life than any of
+  these and were built the same day (the Strokes switch, Varied by default; All the same gives the
+  identical strokes of the first build).
 - **Breathe by ear.** Built 2026-12-03 and proven only by measurement. The depth range (to 50%),
   the 2-note width and the 1.5 s smoothing were chosen by reasoning; nobody has heard them yet.
 - **The chart on a phone.** Built 2026-12-03. The owner ran the first version (long view only) in
@@ -265,8 +270,8 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 
 ## Ideas discussed, not built
 
-- **A mallet that loses energy** (Hunt-Crossley contact) and **small stroke-to-stroke differences**:
-  the two changes the recordings and the coupling question point to for the marimba.
+- **A mallet that loses energy** (Hunt-Crossley contact): the change the recordings point to for
+  the marimba.
 - **Vibraphone** (next): aluminium bars, the same 1 : 4 : 10 cut, long ring, and a motor turning
   discs in the tubes. The motor is one shaft, so its tremolo should be shared by every bar: render
   the bar and the tube as separate recordings and move the tube's level live. Metal needs its own

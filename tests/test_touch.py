@@ -171,6 +171,8 @@ with sync_playwright() as p:
     expect(txt("#lg-tone") == "Mallet" and txt("#toneOut") == "medium 5", "Marimba turns Tone into Mallet at a medium head: " + txt("#toneOut"))
     expect(page.locator("#spot-off").is_checked() and page.locator("label:has(#spot-edge)").is_visible() and page.locator("label:has(#strike-soft)").is_hidden(), "and Strike into where the mallet lands")
     page.locator("label:has(#spot-edge)").tap()
+    expect(page.locator("#strokes-varied").is_checked() and page.locator("label:has(#strokes-same)").is_visible(), "a marimba's strokes start out varied")
+    page.locator("label:has(#strokes-same)").tap()
     x, y = centre("#tone")
     drag(x, y, x, y - 60)
     hard = txt("#toneOut")
@@ -179,7 +181,7 @@ with sync_playwright() as p:
     page.locator("label:has(#inst-tone)").tap()
     expect(txt("#lg-tone") == "Tone" and txt("#toneOut") == before, "back on Tone the knob is where it was: " + txt("#toneOut"))
     page.locator("label:has(#inst-marimba)").tap()
-    expect(txt("#toneOut") == hard and page.locator("#spot-edge").is_checked(), "and the marimba kept its mallet and its spot")
+    expect(txt("#toneOut") == hard and page.locator("#spot-edge").is_checked() and page.locator("#strokes-same").is_checked(), "and the marimba kept its mallet, its spot and its strokes")
     page.wait_for_timeout(700)
     moved = [k for k in "0m" if not page.locator(f"#vu-{k} .needle").get_attribute("transform").startswith(rest)]
     expect(len(moved) == 2, "the marimba voice moves its needle: " + ",".join(moved))

@@ -167,6 +167,7 @@ bindFader($('breathe'), { get: () => patch.breathe || 0, set: (v) => setParam('b
 
 for (const el of document.querySelectorAll('input[name=strike]')) el.addEventListener('change', () => setParam(pathOf(sel, 'strike'), el.value));
 for (const el of document.querySelectorAll('input[name=spot]')) el.addEventListener('change', () => setParam(pathOf(sel, 'spot'), el.value));
+for (const el of document.querySelectorAll('input[name=strokes]')) el.addEventListener('change', () => setParam(pathOf(sel, 'strokes'), el.value));
 // the knob means something else on each sound, so each keeps its own setting while the other plays
 const toneKept = {};
 for (const el of document.querySelectorAll('input[name=inst]')) el.addEventListener('change', () => {
@@ -200,6 +201,7 @@ function showDrawer() {
     $('lg-tone').textContent = bar ? 'Mallet' : 'Tone';
     if (s) s.checked = true;
     if (sp) sp.checked = true;
+    $('strokes-' + (o.strokes === 'same' ? 'same' : 'varied')).checked = true;
     if (ins) ins.checked = true;
     $('octOut').textContent = (o.oct > 0 ? '+' : '') + o.oct;
   }

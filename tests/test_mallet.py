@@ -18,6 +18,12 @@ What is checked, and the pass lines (fixed before running):
              of 1, 4 and 10 times the pitch; each partial's decay within 2 % of the loss law; Decay as a damper
              brings the note to -60 dB in the set time (rate within 2 %); varispeed and Tape bend pitch within
              1 cent and scale the decay with the speed within 2 %.
+ M4 strokes  With Strokes on Varied a channel plays five strokes that differ in speed and in where they land.
+             Each one, rendered by the page, equals the reference struck at that speed and place and set at the
+             plain stroke's level (residual below -60 dB), and is told apart from the plain stroke. The order
+             uses all five about equally (each between 15 and 25 % of 5000 strokes) and never repeats one
+             straight away. Through the engine, every note of a run equals the reference for the stroke the
+             log says it was (residual below -60 dB), and at least three different strokes are heard.
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
  Each part includes a wrong input that has to fail.
 """
@@ -66,7 +72,7 @@ def partial(x, sr, f, t0, t1, win):
     return f + df, al
 
 
-JS_M = "() => { const M = window.PhaseDesk.mallet; return JSON.parse(JSON.stringify({BARS: M.BARS, MALLET: M.MALLET, AIR: M.AIR, SPOTS: M.SPOTS, BAR_MODES: M.BAR_MODES, BAR_GRID: M.BAR_GRID})); }"
+JS_M = "() => { const M = window.PhaseDesk.mallet; return JSON.parse(JSON.stringify({BARS: M.BARS, MALLET: M.MALLET, AIR: M.AIR, SPOTS: M.SPOTS, HAND: M.HAND, BAR_MODES: M.BAR_MODES, BAR_GRID: M.BAR_GRID})); }"
 JS_SHAPE = "(id) => { const s = window.PhaseDesk.mallet.barShape(id); return { lam: Array.from(s.lam), node: s.node, area: s.area }; }"
 JS_NOTE = """([f, h, x, sr, lossless]) => { const r = window.PhaseDesk.mallet.barRender('marimba', f, h, x, sr, { lossless });
   return { out: Array.from(r.out), gain: r.gain, contact: r.contact, maxF: r.maxF, impulse: r.impulse, as: r.as, energy: r.energy, energy0: r.energy0,
@@ -149,7 +155,7 @@ with session() as page:
         p.update({k: v for k, v in kw.items() if k not in ("v0", "v1")})
         p["voices"] = [dict(v) for v in p["voices"]]
         for i, extra in ((0, kw.get("v0", {})), (1, kw.get("v1", {}))):
-            p["voices"][i] = dict(dict(p["voices"][i], inst="marimba", tone=0.6, spot="off", decay=3.0), **extra)
+            p["voices"][i] = dict(dict(p["voices"][i], inst="marimba", tone=0.6, spot="off", strokes="same", decay=3.0), **extra)
         return p
 
     F0 = 440 * 2 ** ((65 - 69) / 12)
@@ -216,6 +222,62 @@ with session() as page:
     m3["tape"] = {"notes": seen, "sharp_cents": sharp, "worst_error_cents": worst_t}
     m3["pass"] = ok_a and ok_b and ok_c and ok_d and ok_e and ok_f and ok_g and ok_h
     out["M3"] = m3
+
+    # ---- M4: strokes that differ
+    HAND = m["HAND"]
+    okh0 = check("M4 the five strokes", HAND == [[1, 0], [1.07, 0.006], [0.93, -0.006], [1.04, -0.01], [0.96, 0.01]], str(HAND))
+
+    def stroke_ref(midi, hard, spot, sr, hand, g=None):
+        f1 = 440 * 2 ** ((midi - 69) / 12)
+        x0 = R.spot(C, S, spot); L = R.bar(C, S, f1)["L"]
+        if g is None:
+            y0, I0 = R.note(C, S, f1, hard, x0, sr); g = R.level(C, S, y0, I0)
+        y, _ = R.note(dict(C, v0=C["v0"] * HAND[hand][0]), S, f1, hard, min(0.98, max(0.02, x0 + HAND[hand][1] / L)), sr)
+        return y * g, g
+
+    JS_BN = "([midi, ti, spot, sr, hand]) => Array.from(window.PhaseDesk.mallet.barNote('marimba', midi, ti, spot, sr, hand).data)"
+    worst4, apart, rows4 = -999.0, 999.0, []
+    for midi, ti, spot in ((65, 9, "off"), (48, 5, "center"), (84, 12, "edge")):
+        g = None
+        for hand in range(5):
+            y, g = stroke_ref(midi, ti / 15, spot, 48000, hand, g)
+            d = np.array(page.evaluate(JS_BN, [midi, ti, spot, 48000, hand]))
+            nn = min(len(d), len(y), 24000) - 300
+            res = resid_db(d[:nn], y[:nn])
+            worst4 = max(worst4, res)
+            if hand == 0:
+                plain = d
+            else:
+                apart = min(apart, resid_db(d[:nn], plain[:nn]))
+            rows4.append({"midi": midi, "mallet": ti, "spot": spot, "stroke": hand, "residual_db": res, "peak": float(np.max(np.abs(d)))})
+    okh1 = check("M4 each stroke equals the reference", worst4 <= -60, f"worst residual {worst4:.1f} dB over {len(rows4)} strokes")
+    okh2 = check("M4 ... and is not the plain stroke", apart > -60, f"closest to the plain one: {apart:.1f} dB")
+    seq = page.evaluate("() => { const M = window.PhaseDesk.mallet, o = []; for (let ch = 0; ch < 5; ch++) { let last = -1; const s = []; for (let n = 0; n < 5000; n++) { last = M.handOf(ch, n, last); s.push(last); } o.push(s); } return o; }")
+    share = [[s.count(h) / len(s) for h in range(5)] for s in seq]
+    rep = sum(1 for s in seq for a, b in zip(s, s[1:]) if a == b)
+    lo, hi = min(min(r) for r in share), max(max(r) for r in share)
+    okh3 = check("M4 the order", rep == 0 and lo >= 0.15 and hi <= 0.25 and seq[0] != seq[1], f"each stroke {lo * 100:.1f} to {hi * 100:.1f} % of the time, {rep} repeats")
+    p = patch(pattern=[0] + [None] * 7, v0={"strokes": "varied"}, v1={"on": False})
+    info = run(page, "render", {"name": "ml", "patch": p, "dur": 40, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_0")
+    ev = [e for e in info["log"] if e[0] == 0 and e[4] >= 0 and e[1] + 0.6 < 40]
+    refs, g = {}, None
+    for hand in range(5):
+        refs[hand], g = stroke_ref(65, 0.6, "off", SR, hand, g)
+    worst5, wrong5, used = -999.0, 999.0, []
+    for e in ev:
+        n0 = int(round(e[1] * SR)); hand = int(e[5]); used.append(hand)
+        seg = x[n0:n0 + int(0.5 * SR)].astype(np.float64)
+        worst5 = max(worst5, resid_db(seg, refs[hand][:len(seg)]))
+        wrong5 = min(wrong5, resid_db(seg, refs[(hand + 1) % 5][:len(seg)]))
+    okh4 = check("M4 through the engine", len(ev) >= 10 and worst5 <= -60 and len(set(used)) >= 3 and all(a != b for a, b in zip(used, used[1:])),
+                 f"{len(ev)} notes, strokes {''.join(str(h) for h in used)}, worst residual {worst5:.1f} dB")
+    okh5 = check("M4 rejects the wrong stroke", wrong5 > -60, f"against the next stroke along: {wrong5:.1f} dB at best")
+    info = run(page, "render", {"name": "ml", "patch": patch(pattern=[0] + [None] * 7, v1={"on": False}), "dur": 12, "sr": SR, "taps": "voices", "log": True})
+    same = [int(e[5]) for e in info["log"] if e[0] == 0 and e[4] >= 0]
+    okh6 = check("M4 All the same plays only the plain stroke", len(same) >= 3 and not any(same), f"{len(same)} notes")
+    out["M4"] = {"strokes": rows4, "worst_residual_db": worst4, "closest_to_plain_db": apart, "share": share, "engine_strokes": used, "engine_worst_db": worst5, "wrong_stroke_db": wrong5,
+                 "pass": okh0 and okh1 and okh2 and okh3 and okh4 and okh5 and okh6}
 
 print("MALLET TEST:", "PASS" if allok else "FAIL")
 save("result_mallet", {"pass": allok, "parts": out})

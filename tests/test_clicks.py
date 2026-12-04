@@ -105,7 +105,7 @@ with session() as page:
             (4.5, {"op": "realign"}),
             (4.8, {"path": "step.2", "val": 7}), (5.0, {"path": "step.1", "val": None}), (5.2, {"path": "length", "val": 5}), (5.4, {"path": "length", "val": 12}),
             (5.7, {"path": "voices.0.oct", "val": 1}), (5.9, {"path": "voices.0.strike", "val": "bell"}),
-            (5.8, {"path": "voices.1.inst", "val": "marimba"}), (6.0, {"path": "voices.1.spot", "val": "edge"}), (6.2, {"path": "result.inst", "val": "marimba"}),
+            (5.8, {"path": "voices.1.inst", "val": "marimba"}), (6.0, {"path": "voices.1.spot", "val": "edge"}), (6.1, {"path": "voices.1.strokes", "val": "same"}), (6.2, {"path": "result.inst", "val": "marimba"}),
             (6.1, {"path": "root", "val": 60}), (6.1, {"path": "scale", "val": "whole"}),
             (6.3, {"path": "varispeed", "val": 7}),
             (6.4, {"path": "master.roomSize", "val": 0.6}), (6.9, {"path": "master.roomSize", "val": 5}),

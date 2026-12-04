@@ -21,8 +21,11 @@ const BARS = {
 // stays on a bar for about 4 ms. The recorded yarn, cord and rubber mallets all sit near heads 4 and 5 of the 16. The mallet arrives at v0, and is lifted (its force faded) between lift0 and lift1.
 const MALLET = { kSoft: 3e5, kHard: 4.2e8, mSoft: 0.03, mHard: 0.012, v0: 1.5, lift0: 0.008, lift1: 0.01, jRef: 0.06 };
 const AIR = { c: 343, rho: 1.2, along: 0.25, up: 0.6 }; // the ear: 25 cm along the bar from its middle, 60 cm up
+// No two strokes of a player are alike. With Strokes on Varied a channel plays these five in a shuffled order: [speed as a multiple of v0, metres along the bar from the aimed spot].
+// The sizes are chosen, not measured. Each one is a full strike of its own, so a faster stroke is also shorter on the bar and brighter.
+const HAND = [[1, 0], [1.07, 0.006], [0.93, -0.006], [1.04, -0.01], [0.96, 0.01]];
 const SPOTS = { center: 0.5, off: 0.4, node: -1, edge: 0.04 }; // where the mallet lands, as a fraction of the length; -1 is the first mode's node
-const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 96;
+const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 160;
 
 /* the bar's shape, solved once: frequencies and mode shapes in units that every pitch shares */
 const barShapes = {};
@@ -187,7 +190,8 @@ function barRender(id, f1, hard, x, sr, opt) {
   const ring = Math.min(BAR_MAXLEN, Math.log(2000) / (opt.lossless ? 4 : al[0]));
   const ntot = opt.len || Math.ceil((ring + Tc) * sr), out = new Float64Array(ntot);
   const q = new Float64Array(n), p = new Float64Array(n);
-  let b1 = 0, v1 = 0, b2 = 0, v2 = 0, y = 0, vy = MALLET.v0, sumF = 0, sumTF = 0, maxF = 0, tIn = -1, tOut = 0;
+  const vIn = opt.v || MALLET.v0;
+  let b1 = 0, v1 = 0, b2 = 0, v2 = 0, y = 0, vy = vIn, sumF = 0, sumTF = 0, maxF = 0, tIn = -1, tOut = 0;
   const reach = (qq, r1, r2) => { let s = rg1 * r1 + rg2 * r2; for (let i = 0; i < n; i++) s += ph[i] * qq[i]; return s; };
   const push = (tt, yy, sur) => { const dd = yy - sur; return dd > 0 ? M.K * dd * Math.sqrt(dd) * malletLift(tt) : 0; };
   const qt = new Float64Array(n), pt = new Float64Array(n);
@@ -252,22 +256,39 @@ function barRender(id, f1, hard, x, sr, opt) {
   if (peak * gain > 0.5) gain = 0.5 / peak;
   let energy = 0.5 * (v1 * v1 + v2 * v2) + 0.5 * M.m * vy * vy;
   for (let i = 0; i < n; i++) energy += 0.5 * (p[i] * p[i] + w[i] * w[i] * q[i] * q[i]);
-  return { out, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * MALLET.v0 * MALLET.v0, q, p };
+  return { out, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * vIn * vIn, q, p };
 }
 
 /* the tape library: every strike that has been asked for, at the level it will be played */
 const barTape = new Map();
-function barNote(id, midi, ti, spot, sr) {
-  const key = id + '|' + midi + '|' + ti + '|' + spot + '|' + sr;
+function barNote(id, midi, ti, spot, sr, hand, lean) {
+  hand = hand | 0;
+  const stem = id + '|' + midi + '|' + ti + '|' + spot + '|' + sr + '|', key = stem + hand;
   let rec = barTape.get(key);
-  if (rec) { barTape.delete(key); barTape.set(key, rec); return rec; }
-  const r = barRender(id, 440 * Math.pow(2, (midi - 69) / 12), ti / TONE_MAX, spotOf(id, spot), sr), n = r.out.length, data = new Float32Array(n);
+  if (rec && (rec.data || lean)) { barTape.delete(key); barTape.set(key, rec); return rec; }
+  const f1 = 440 * Math.pow(2, (midi - 69) / 12);
+  let x = spotOf(id, spot), v = MALLET.v0, gain = 0;
+  if (hand) {
+    // a varied stroke is set at the level of the plain one, so a harder stroke is louder as well as brighter
+    const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
+    x = Math.min(0.98, Math.max(0.02, x + h[1] / base.L)); v *= h[0]; gain = base.gain;
+  }
+  const r = barRender(id, f1, ti / TONE_MAX, x, sr, { v }), n = r.out.length, data = new Float32Array(n);
+  if (!hand) gain = r.gain;
   const fade = Math.min(n, Math.round(0.005 * sr));
-  for (let k = 0; k < n; k++) data[k] = r.out[k] * r.gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1);
-  rec = { data, as: r.as, dur: n / sr, key };
-  barTape.set(key, rec);
+  for (let k = 0; k < n; k++) data[k] = r.out[k] * gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1);
+  rec = { data, as: r.as, dur: n / sr, key, gain, L: r.L, x, v };
+  barTape.delete(key); barTape.set(key, rec);
   if (barTape.size > BAR_KEEP) barTape.delete(barTape.keys().next().value);
   return rec;
+}
+// which of the strokes a channel plays next: a fixed shuffle of the channel and the count, never the same stroke twice running
+function handOf(ch, count, last) {
+  let z = (Math.imul(ch + 1, 0x9e3779b1) ^ Math.imul(count + 1, 0x85ebca6b)) >>> 0;
+  z = Math.imul(z ^ (z >>> 15), 0x2c1b3c6d); z = (z ^ (z >>> 12)) >>> 0;
+  let h = z % HAND.length;
+  if (h === last) h = (h + 1 + ((z >>> 8) % (HAND.length - 1))) % HAND.length;
+  return h;
 }
 const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
 // solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note

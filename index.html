@@ -354,6 +354,12 @@ a.key { text-decoration: none; }
               <label><input type="radio" name="spot" id="spot-edge" value="edge"><i></i><span>Edge</span></label>
             </div>
           </div>
+          <div class="sect" data-for="vr" data-inst="bar"><span class="lg" id="lg-strokes">Strokes</span>
+            <div class="bank" role="radiogroup" aria-labelledby="lg-strokes">
+              <label><input type="radio" name="strokes" id="strokes-varied" value="varied"><i></i><span>Varied</span></label>
+              <label><input type="radio" name="strokes" id="strokes-same" value="same"><i></i><span>All the same</span></label>
+            </div>
+          </div>
           <div class="sect" data-for="vr" data-inst="tone"><span class="lg" id="lg-strike">Strike</span>
             <div class="bank" role="radiogroup" aria-labelledby="lg-strike">
               <label><input type="radio" name="strike" id="strike-soft" value="soft"><i></i><span>Soft</span></label>
@@ -400,7 +406,7 @@ a.key { text-decoration: none; }
     <p>The reel is the score. Each cream mark on the tape is one step, and its distance from the hub is its pitch. Tap a mark to select it, then drag it outward to raise it or inward to lower it. Pull it past the lowest pitch and it becomes a rest. An edit reaches each voice when that voice next arrives at the step, so you hear it once per voice.</p>
     <p>The desk mixes the voices. Tap a name on the tape strip to bring up that channel's knobs, and tap a blank panel to add a voice. Turn a knob by dragging up or down on it. Double-tap any knob or fader to reset it. The result channel picks out notes where voices coincide.</p>
     <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
-    <p>Any channel can play a marimba in place of the plain tone: set Sound to Marimba, or load Rosewood. Nothing is sampled. The page works out a rosewood bar with an arch cut underneath, a mallet landing on it and the tube that hangs below, then keeps each strike like a recording, so Varispeed and Tape bend it as they would a tape. Mallet runs from soft yarn to hard; measured against recordings of a real marimba, concert mallets sit around 4 and 5. Strike at chooses where on the bar the mallet lands: the center leaves out the bright partial two octaves up, and the node, where the cord runs, leaves out the note itself. Decay becomes a damper that can shorten the bar's ring but not lengthen it. As on the real instrument, a soft mallet stays on a short bar too long to let it speak, so higher notes want harder mallets.</p>
+    <p>Any channel can play a marimba in place of the plain tone: set Sound to Marimba, or load Rosewood. Nothing is sampled. The page works out a rosewood bar with an arch cut underneath, a mallet landing on it and the tube that hangs below, then keeps each strike like a recording, so Varispeed and Tape bend it as they would a tape. Mallet runs from soft yarn to hard; measured against recordings of a real marimba, concert mallets sit around 4 and 5. Strike at chooses where on the bar the mallet lands: the center leaves out the bright partial two octaves up, and the node, where the cord runs, leaves out the note itself. No two strokes of a player are alike, so with Strokes on Varied a channel plays five slightly different ones in a shuffled order, a little faster or slower and a few millimetres off the aim; the sizes are chosen, not measured. Decay becomes a damper that can shorten the bar's ring but not lengthen it. As on the real instrument, a soft mallet stays on a short bar too long to let it speak, so higher notes want harder mallets.</p>
     <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
     <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
@@ -435,8 +441,11 @@ const BARS = {
 // stays on a bar for about 4 ms. The recorded yarn, cord and rubber mallets all sit near heads 4 and 5 of the 16. The mallet arrives at v0, and is lifted (its force faded) between lift0 and lift1.
 const MALLET = { kSoft: 3e5, kHard: 4.2e8, mSoft: 0.03, mHard: 0.012, v0: 1.5, lift0: 0.008, lift1: 0.01, jRef: 0.06 };
 const AIR = { c: 343, rho: 1.2, along: 0.25, up: 0.6 }; // the ear: 25 cm along the bar from its middle, 60 cm up
+// No two strokes of a player are alike. With Strokes on Varied a channel plays these five in a shuffled order: [speed as a multiple of v0, metres along the bar from the aimed spot].
+// The sizes are chosen, not measured. Each one is a full strike of its own, so a faster stroke is also shorter on the bar and brighter.
+const HAND = [[1, 0], [1.07, 0.006], [0.93, -0.006], [1.04, -0.01], [0.96, 0.01]];
 const SPOTS = { center: 0.5, off: 0.4, node: -1, edge: 0.04 }; // where the mallet lands, as a fraction of the length; -1 is the first mode's node
-const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 96;
+const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 160;
 
 /* the bar's shape, solved once: frequencies and mode shapes in units that every pitch shares */
 const barShapes = {};
@@ -601,7 +610,8 @@ function barRender(id, f1, hard, x, sr, opt) {
   const ring = Math.min(BAR_MAXLEN, Math.log(2000) / (opt.lossless ? 4 : al[0]));
   const ntot = opt.len || Math.ceil((ring + Tc) * sr), out = new Float64Array(ntot);
   const q = new Float64Array(n), p = new Float64Array(n);
-  let b1 = 0, v1 = 0, b2 = 0, v2 = 0, y = 0, vy = MALLET.v0, sumF = 0, sumTF = 0, maxF = 0, tIn = -1, tOut = 0;
+  const vIn = opt.v || MALLET.v0;
+  let b1 = 0, v1 = 0, b2 = 0, v2 = 0, y = 0, vy = vIn, sumF = 0, sumTF = 0, maxF = 0, tIn = -1, tOut = 0;
   const reach = (qq, r1, r2) => { let s = rg1 * r1 + rg2 * r2; for (let i = 0; i < n; i++) s += ph[i] * qq[i]; return s; };
   const push = (tt, yy, sur) => { const dd = yy - sur; return dd > 0 ? M.K * dd * Math.sqrt(dd) * malletLift(tt) : 0; };
   const qt = new Float64Array(n), pt = new Float64Array(n);
@@ -666,22 +676,39 @@ function barRender(id, f1, hard, x, sr, opt) {
   if (peak * gain > 0.5) gain = 0.5 / peak;
   let energy = 0.5 * (v1 * v1 + v2 * v2) + 0.5 * M.m * vy * vy;
   for (let i = 0; i < n; i++) energy += 0.5 * (p[i] * p[i] + w[i] * w[i] * q[i] * q[i]);
-  return { out, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * MALLET.v0 * MALLET.v0, q, p };
+  return { out, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * vIn * vIn, q, p };
 }
 
 /* the tape library: every strike that has been asked for, at the level it will be played */
 const barTape = new Map();
-function barNote(id, midi, ti, spot, sr) {
-  const key = id + '|' + midi + '|' + ti + '|' + spot + '|' + sr;
+function barNote(id, midi, ti, spot, sr, hand, lean) {
+  hand = hand | 0;
+  const stem = id + '|' + midi + '|' + ti + '|' + spot + '|' + sr + '|', key = stem + hand;
   let rec = barTape.get(key);
-  if (rec) { barTape.delete(key); barTape.set(key, rec); return rec; }
-  const r = barRender(id, 440 * Math.pow(2, (midi - 69) / 12), ti / TONE_MAX, spotOf(id, spot), sr), n = r.out.length, data = new Float32Array(n);
+  if (rec && (rec.data || lean)) { barTape.delete(key); barTape.set(key, rec); return rec; }
+  const f1 = 440 * Math.pow(2, (midi - 69) / 12);
+  let x = spotOf(id, spot), v = MALLET.v0, gain = 0;
+  if (hand) {
+    // a varied stroke is set at the level of the plain one, so a harder stroke is louder as well as brighter
+    const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
+    x = Math.min(0.98, Math.max(0.02, x + h[1] / base.L)); v *= h[0]; gain = base.gain;
+  }
+  const r = barRender(id, f1, ti / TONE_MAX, x, sr, { v }), n = r.out.length, data = new Float32Array(n);
+  if (!hand) gain = r.gain;
   const fade = Math.min(n, Math.round(0.005 * sr));
-  for (let k = 0; k < n; k++) data[k] = r.out[k] * r.gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1);
-  rec = { data, as: r.as, dur: n / sr, key };
-  barTape.set(key, rec);
+  for (let k = 0; k < n; k++) data[k] = r.out[k] * gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1);
+  rec = { data, as: r.as, dur: n / sr, key, gain, L: r.L, x, v };
+  barTape.delete(key); barTape.set(key, rec);
   if (barTape.size > BAR_KEEP) barTape.delete(barTape.keys().next().value);
   return rec;
+}
+// which of the strokes a channel plays next: a fixed shuffle of the channel and the count, never the same stroke twice running
+function handOf(ch, count, last) {
+  let z = (Math.imul(ch + 1, 0x9e3779b1) ^ Math.imul(count + 1, 0x85ebca6b)) >>> 0;
+  z = Math.imul(z ^ (z >>> 15), 0x2c1b3c6d); z = (z ^ (z >>> 12)) >>> 0;
+  let h = z % HAND.length;
+  if (h === last) h = (h + 1 + ((z >>> 8) % (HAND.length - 1))) % HAND.length;
+  return h;
 }
 const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
 // solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note
@@ -771,8 +798,8 @@ function breathTo(b, s, target, amt) {
   return b.t;
 }
 
-const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', decay: 0.85, send: 0, mute: false, solo: false }, o);
-const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', decay: 0.7, send: 0.35 }, o);
+const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', strokes: 'varied', decay: 0.85, send: 0, mute: false, solo: false }, o);
+const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', strokes: 'varied', decay: 0.7, send: 0.35 }, o);
 
 const PRESETS = {
   // Phase, as c03 wrote it: eight notes of D major pentatonic, one steady voice, one gaining a note every 20 s.
@@ -862,7 +889,7 @@ function mutate(P, path, val) {
   P[p[0]] = val;
   return { g: 'g', k: p[0] };
 }
-function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; } }
+function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; if (!o.strokes) o.strokes = 'varied'; } }
 // tape speed as a ratio: varispeed is kept in semitones, so 0 is exactly 1
 const speedOf = (P) => Math.pow(2, (P.varispeed || 0) / 12);
 const noteLen = (P) => 30 / (P.tempo * speedOf(P));
@@ -1012,15 +1039,17 @@ function createEngine(ctx, dest, opt) {
   // A mallet voice plays a recording of a modelled strike (mallet.js). Tape speed and drift bend it as they would a tape,
   // and Decay is a damper: it can shorten the bar's own ring to that many seconds, never lengthen it.
   const tapes = new Map();
-  function strikeBar(s, t, midi, tv, cents) {
+  function strikeBar(s, t, midi, tv, cents, hand) {
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
-    const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), rec = barNote(tv.inst, midi, ti, tv.spot || 'off', ctx.sampleRate);
-    let buf = tapes.get(rec.key);
+    const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), sp = tv.spot || 'off';
+    let rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand, true), buf = tapes.get(rec.key);
     if (!buf) {
+      if (!rec.data) rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand);
       buf = ctx.createBuffer(1, rec.data.length, ctx.sampleRate);
       buf.getChannelData(0).set(rec.data);
       tapes.set(rec.key, buf);
+      rec.data = null;   // the tape holds it now; barNote plays the stroke again if anyone else asks
       if (tapes.size > BAR_KEEP) tapes.delete(tapes.keys().next().value);
     }
     let n = oscAt(t);
@@ -1047,8 +1076,8 @@ function createEngine(ctx, dest, opt) {
     src.onended = () => { try { out.disconnect(); } catch (e) { /* already gone */ } const ix = live.indexOf(note); if (ix >= 0) live.splice(ix, 1); };
     if (n + 1 > S.maxOsc) S.maxOsc = n + 1;
   }
-  function play(s, t, midi, tv, cents) {
-    if (isBar(tv)) { strikeBar(s, t, midi, tv, cents); return; }
+  function play(s, t, midi, tv, cents, hand) {
+    if (isBar(tv)) { strikeBar(s, t, midi, tv, cents, hand); return; }
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
     const sk = STRIKES[tv.strike] || STRIKES.none;
@@ -1088,15 +1117,24 @@ function createEngine(ctx, dest, opt) {
     if (n + need > S.maxOsc) S.maxOsc = n + need;
   }
 
+  // the stroke a bar channel plays next; channel 4 is the Result
+  const hands = [{ n: 0, last: -1 }, { n: 0, last: -1 }, { n: 0, last: -1 }, { n: 0, last: -1 }, { n: 0, last: -1 }];
+  function stroke(ch, o) {
+    if (!isBar(o) || o.strokes === 'same') return 0;
+    const c = hands[ch], h = handOf(ch, c.n++, c.last);
+    c.last = h;
+    return h;
+  }
   function fire(i, t, idx, ratio) {
     const N = P.pattern.length, k = idx % N, deg = P.pattern[k], pv = P.voices[i];
-    let midi = null;
+    let midi = null, hand = 0;
     if (deg != null) {
       midi = degToMidi(P, deg) + 12 * pv.oct;
-      play(strips[i], t, midi, pv, P.tape && ratio !== 1 ? 1200 * Math.log2(ratio) : 0);
+      hand = stroke(i, pv);
+      play(strips[i], t, midi, pv, P.tape && ratio !== 1 ? 1200 * Math.log2(ratio) : 0, hand);
       if (feeds(i)) pending.push({ t, i, k, midi });
     }
-    onNote({ v: i, t, idx, k, midi });
+    onNote({ v: i, t, idx, k, midi, hand });
   }
 
   // resulting pattern: wherever two or more voices land within a short window, double the highest or lowest note
@@ -1112,8 +1150,9 @@ function createEngine(ctx, dest, opt) {
       }
       if ((mask & (mask - 1)) && !rs.mute) {
         const m = (rs.pick === 'low' ? lo : hi) + 12 * rs.oct;
-        play(strips.r, f.t, m, rs, 0);
-        onNote({ v: 'r', t: f.t, k: f.k, midi: m });
+        const hand = stroke(4, rs);
+        play(strips.r, f.t, m, rs, 0, hand);
+        onNote({ v: 'r', t: f.t, k: f.k, midi: m, hand });
       }
     }
   }
@@ -1263,7 +1302,7 @@ function createEngine(ctx, dest, opt) {
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, barShape, barRender, barNote, malletOf, spotOf, isBar } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, handOf, malletOf, spotOf, isBar } };
 if (!document.getElementById('ring')) return;
 
 /* ───────── chart recorder: the patch rendered offline, each voice drawn as a spectrogram in its own ink ───────── */
@@ -1655,6 +1694,7 @@ bindFader($('breathe'), { get: () => patch.breathe || 0, set: (v) => setParam('b
 
 for (const el of document.querySelectorAll('input[name=strike]')) el.addEventListener('change', () => setParam(pathOf(sel, 'strike'), el.value));
 for (const el of document.querySelectorAll('input[name=spot]')) el.addEventListener('change', () => setParam(pathOf(sel, 'spot'), el.value));
+for (const el of document.querySelectorAll('input[name=strokes]')) el.addEventListener('change', () => setParam(pathOf(sel, 'strokes'), el.value));
 // the knob means something else on each sound, so each keeps its own setting while the other plays
 const toneKept = {};
 for (const el of document.querySelectorAll('input[name=inst]')) el.addEventListener('change', () => {
@@ -1688,6 +1728,7 @@ function showDrawer() {
     $('lg-tone').textContent = bar ? 'Mallet' : 'Tone';
     if (s) s.checked = true;
     if (sp) sp.checked = true;
+    $('strokes-' + (o.strokes === 'same' ? 'same' : 'varied')).checked = true;
     if (ins) ins.checked = true;
     $('octOut').textContent = (o.oct > 0 ? '+' : '') + o.oct;
   }

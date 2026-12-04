@@ -82,8 +82,8 @@ function breathTo(b, s, target, amt) {
   return b.t;
 }
 
-const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', decay: 0.85, send: 0, mute: false, solo: false }, o);
-const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', decay: 0.7, send: 0.35 }, o);
+const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', strokes: 'varied', decay: 0.85, send: 0, mute: false, solo: false }, o);
+const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', strokes: 'varied', decay: 0.7, send: 0.35 }, o);
 
 const PRESETS = {
   // Phase, as c03 wrote it: eight notes of D major pentatonic, one steady voice, one gaining a note every 20 s.
@@ -173,7 +173,7 @@ function mutate(P, path, val) {
   P[p[0]] = val;
   return { g: 'g', k: p[0] };
 }
-function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; } }
+function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; if (!o.strokes) o.strokes = 'varied'; } }
 // tape speed as a ratio: varispeed is kept in semitones, so 0 is exactly 1
 const speedOf = (P) => Math.pow(2, (P.varispeed || 0) / 12);
 const noteLen = (P) => 30 / (P.tempo * speedOf(P));
@@ -323,15 +323,17 @@ function createEngine(ctx, dest, opt) {
   // A mallet voice plays a recording of a modelled strike (mallet.js). Tape speed and drift bend it as they would a tape,
   // and Decay is a damper: it can shorten the bar's own ring to that many seconds, never lengthen it.
   const tapes = new Map();
-  function strikeBar(s, t, midi, tv, cents) {
+  function strikeBar(s, t, midi, tv, cents, hand) {
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
-    const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), rec = barNote(tv.inst, midi, ti, tv.spot || 'off', ctx.sampleRate);
-    let buf = tapes.get(rec.key);
+    const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), sp = tv.spot || 'off';
+    let rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand, true), buf = tapes.get(rec.key);
     if (!buf) {
+      if (!rec.data) rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand);
       buf = ctx.createBuffer(1, rec.data.length, ctx.sampleRate);
       buf.getChannelData(0).set(rec.data);
       tapes.set(rec.key, buf);
+      rec.data = null;   // the tape holds it now; barNote plays the stroke again if anyone else asks
       if (tapes.size > BAR_KEEP) tapes.delete(tapes.keys().next().value);
     }
     let n = oscAt(t);
@@ -358,8 +360,8 @@ function createEngine(ctx, dest, opt) {
     src.onended = () => { try { out.disconnect(); } catch (e) { /* already gone */ } const ix = live.indexOf(note); if (ix >= 0) live.splice(ix, 1); };
     if (n + 1 > S.maxOsc) S.maxOsc = n + 1;
   }
-  function play(s, t, midi, tv, cents) {
-    if (isBar(tv)) { strikeBar(s, t, midi, tv, cents); return; }
+  function play(s, t, midi, tv, cents, hand) {
+    if (isBar(tv)) { strikeBar(s, t, midi, tv, cents, hand); return; }
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
     const sk = STRIKES[tv.strike] || STRIKES.none;
@@ -399,15 +401,24 @@ function createEngine(ctx, dest, opt) {
     if (n + need > S.maxOsc) S.maxOsc = n + need;
   }
 
+  // the stroke a bar channel plays next; channel 4 is the Result
+  const hands = [{ n: 0, last: -1 }, { n: 0, last: -1 }, { n: 0, last: -1 }, { n: 0, last: -1 }, { n: 0, last: -1 }];
+  function stroke(ch, o) {
+    if (!isBar(o) || o.strokes === 'same') return 0;
+    const c = hands[ch], h = handOf(ch, c.n++, c.last);
+    c.last = h;
+    return h;
+  }
   function fire(i, t, idx, ratio) {
     const N = P.pattern.length, k = idx % N, deg = P.pattern[k], pv = P.voices[i];
-    let midi = null;
+    let midi = null, hand = 0;
     if (deg != null) {
       midi = degToMidi(P, deg) + 12 * pv.oct;
-      play(strips[i], t, midi, pv, P.tape && ratio !== 1 ? 1200 * Math.log2(ratio) : 0);
+      hand = stroke(i, pv);
+      play(strips[i], t, midi, pv, P.tape && ratio !== 1 ? 1200 * Math.log2(ratio) : 0, hand);
       if (feeds(i)) pending.push({ t, i, k, midi });
     }
-    onNote({ v: i, t, idx, k, midi });
+    onNote({ v: i, t, idx, k, midi, hand });
   }
 
   // resulting pattern: wherever two or more voices land within a short window, double the highest or lowest note
@@ -423,8 +434,9 @@ function createEngine(ctx, dest, opt) {
       }
       if ((mask & (mask - 1)) && !rs.mute) {
         const m = (rs.pick === 'low' ? lo : hi) + 12 * rs.oct;
-        play(strips.r, f.t, m, rs, 0);
-        onNote({ v: 'r', t: f.t, k: f.k, midi: m });
+        const hand = stroke(4, rs);
+        play(strips.r, f.t, m, rs, 0, hand);
+        onNote({ v: 'r', t: f.t, k: f.k, midi: m, hand });
       }
     }
   }
@@ -574,6 +586,6 @@ function createEngine(ctx, dest, opt) {
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, barShape, barRender, barNote, malletOf, spotOf, isBar } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, handOf, malletOf, spotOf, isBar } };
 if (!document.getElementById('ring')) return;
 

@@ -126,7 +126,7 @@ window.T = (() => {
     const sink = ctx.createGain(), log = [];
     const eng = PD.createEngine(ctx, sink, {
       patch, maxOsc: spec.maxOsc,
-      onNote: spec.log ? (n) => log.push([n.v === 'r' ? 4 : n.v, n.t, n.idx == null ? -1 : n.idx, n.k, n.midi == null ? -1 : n.midi]) : null,
+      onNote: spec.log ? (n) => log.push([n.v === 'r' ? 4 : n.v, n.t, n.idx == null ? -1 : n.idx, n.k, n.midi == null ? -1 : n.midi, n.hand || 0]) : null,
     });
     if (spec.taps === 'voices') {
       for (let i = 0; i < 4; i++) eng.strips[i].input.connect(merger, 0, i);

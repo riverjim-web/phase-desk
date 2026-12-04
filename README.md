@@ -47,7 +47,8 @@ as its tube answers, and a shorter wedge two octaves above it, the bar's second 
 - **Sound** switches a channel between the plain tone and a **marimba**. The marimba is modelled, not
   sampled: a rosewood bar with an arch cut underneath (which is what tunes its partials to 1, 4 and
   10 times the note), a mallet on a spring, and a tube under the bar. Mallet picks soft yarn to hard
-  heads, Strike at picks where the mallet lands, and Decay becomes a damper. Rosewood is a preset
+  heads, Strike at picks where the mallet lands, and Decay becomes a damper. Strokes chooses between five slightly different strokes in a shuffled
+  order, as no two strokes of a player are alike, and one identical stroke every time. Rosewood is a preset
   for two marimbas.
 
 ## Building and testing
