@@ -45,8 +45,8 @@ as its tube answers, and a shorter wedge two octaves above it, the bar's second 
   someone who cannot listen to it.
 - **Result** is a resulting-pattern channel: it doubles notes where voices coincide.
 - **Sound** switches a channel between the plain tone and a **marimba**. The marimba is modelled, not
-  sampled: a rosewood bar with an arch cut underneath (which is what tunes its partials to 1, 4 and
-  10 times the note), a mallet on a spring, and a tube under the bar. Mallet picks soft yarn to hard
+  sampled: a rosewood bar with an arch cut underneath (which is what tunes the low bars' partials to 1, 4 and
+  10 times the note; higher up the arch shrinks and the partials slide down, as measured on a real marimba), a mallet on a spring, and a tube under the bar. Mallet picks soft yarn to hard
   heads, Strike at picks where the mallet lands, and Decay becomes a damper. Strokes chooses between five slightly different strokes in a shuffled
   order, as no two strokes of a player are alike, and one identical stroke every time. Rosewood is a preset
   for two marimbas.

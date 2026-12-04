@@ -18,7 +18,7 @@ src/mallet.js     the marimba: bar, mallet and tube, modelled; renders each stri
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
-calibration/      the marimba against recordings: measuring and fitting scripts, and the measurements
+calibration/      the marimba against recordings: measuring and fitting scripts, the measurements, the solver for the cuts
 tests/            offline audio tests and a touch test (see below)
 ```
 
@@ -80,9 +80,13 @@ the method follows SauersML/patina's guitar: modal, constants from publications,
 the audio). Three parts:
 - *Bar.* An Euler-Bernoulli beam, free at both ends, with an arch cut underneath, on a 200-step grid.
   `barShape()` solves its modes once in the page (inverse iteration on a banded matrix, about 20 ms).
-  The cut (`depth`, `width`, `power`) was solved so the first three partials are 1 : 4 : 10. A
-  partial at frequency f dies at `gammaB/2 + eta*(2*pi*f)^2/2` per second.
-- *Mallet.* A mass on a Hertz spring, `F = K * squeeze^1.5`, arriving at 1.5 m/s. `barRender()` steps
+  The cut (`depth`, `width`, `power`) was solved so the first three partials are 1 : 4 : 10, and
+  is graduated as on the recorded marimba: each semitone from C3 has its own depth and width
+  (`cuts`), solved so the third partial holds 10x up to about D4 and the second 4x up to D#5, then
+  each slides down a straight line (`tune`) toward a plain bar's 2.76 and 5.40. `barShape(id, f1)`
+  solves a shape the first time a pitch needs it. A partial at frequency f dies at `gammaB/2 + eta*(2*pi*f)^2/2` per second.
+- *Mallet.* A mass on a spring, `F = K * squeeze^p`, arriving at 1.5 m/s. `p` is Hertz's 1.5 for
+  the hard ball and rises to 2.25 for the softest yarn head. `barRender()` steps
   mallet, 12 bending modes and the bar's two rigid motions together at 768 kHz for the first 10 ms;
   each mode's answer to a force that runs in a straight line across a step is exact. After that
   every mode rings freely and is written in closed form.
@@ -105,7 +109,7 @@ end) were written from memory of the textbooks and not looked up.
 
 What was written in and what came out by itself (the layout of this note follows the owner's
 bagpipe project, Ùrlar, whose `MODEL.md` separates the two):
-- *Written:* the 1 : 4 : 10 tuning (the cut was solved for it, as a maker carves for it), the loss
+- *Written:* the tuning of each bar (the cut was solved for it, as a maker carves for it), the loss
   law, the level rule, and the differences between strokes: with Strokes on Varied a channel plays
   five strokes (`HAND` in `src/mallet.js`: up to 7 % faster or slower, up to 1 cm from the aim) in
   a shuffled order that never repeats one straight away. The sizes are chosen, not measured.
@@ -171,7 +175,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
-| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -207,18 +211,34 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
     the recorded level of the 4x and 10x partials within about 5 dB from C3 to C5, including the
     steep loss of brightness going up. Rosewood uses head 9, brighter than life; the owner liked
     it so it was left.
+  A second pass the same day (`partials.py`, `cuts.py`, `fit3.py`) took on the two largest
+  differences, a knock about 8 dB too loud from C3 to A4 and a 4x partial far too strong above A5:
+  - A mallet that loses energy as it is squeezed (Hunt-Crossley) was the planned fix. It made the
+    match worse at every strength tried (0.3, 0.6, 1.2 s/m) and was not adopted; the reference
+    keeps the term (`mu`) so the run can be repeated.
+  - The recorded bars are not all 1 : 4 : 10. The third partial leaves 10x above about D4 and the
+    second leaves 4x above D#5; both slide down in near-straight lines (B6 rings at about
+    1 : 2.6 : ?). The cuts now follow those lines. Above A#5 the third partial is too weak in the
+    recordings to measure and is left to fall where the cut puts it (6.2 at B5; the few readable
+    notes there say 6.1).
+  - A spring that stiffens faster than Hertz's. Powers 1.5, 2, 2.5 and 3 were tried at every head;
+    2 fits best, and `pSoft` 2.25 puts 2 at the heads the recorded mallets match. Median distance
+    from the recordings over the 4x, 10x and knock levels, C3 to B6: yarn 7.1 dB before, 3.1 dB
+    now (head 3); cord 5.4 to 3.6 (head 5); rubber 5.8 to 4.3 (head 6). The knock from C3 to A4 is
+    now within about 2 dB for yarn and cord and 4 dB high for rubber.
   Where the model still differs from the recordings:
-  1. The knock (everything above 12 times the pitch) is about 8 dB too loud from C3 to A4.
-  2. Above A5 the model's 4x partial is 15 to 25 dB too strong at some pitches: a pure Hertz blow
-     has side lobes in its spectrum that a real felt or yarn head, which loses energy as it is
-     squeezed, does not. A lossy mallet (Hunt-Crossley) is the fix to try for both 1 and 2.
+  1. Above A4 the model's knock is 7 to 20 dB quieter than the recordings' (which may be the
+     recordings' own noise up there; not looked into).
+  2. A thin bar cannot ring below 1 : 2.76; the recorded top bars go to about 2.6 (thick-beam
+     effects). The model stops at 2.80.
   3. The lowest notes ring too short and swell too fast (real low tubes are wider; here every
      tube has the same radius), and above A5 the real fundamental arrives faster than the model's.
   4. The real instrument tunes the 4x partial only up to about C5 and is 14 cents sharp of A 440.
-  Still judgement: the soft end of the mallets, blow speed, the ear's position and the dipole
+  Still judgement: the soft end of the mallets, the squeeze (`dref`, 0.8 mm) at which a head's
+  stiffness keeps its meaning, blow speed, the ear's position and the dipole
   factor. Known limits: bending only (no twisting modes); thin-beam theory; one fixed mallet per
   channel, so a soft mallet on a high bar gives almost no note (the recordings show the same
-  trend); bars graduated in length only. The first note of each new pitch is worked out when
+  trend); every bar the same width and thickness. The first note of each new pitch is worked out when
   first needed (2 to 10 ms in Chrome here; unmeasured on a phone).
 - **Coupling, asked about on 2026-12-04** (on a guitar model most of the life came from coupling
   between parts). Here the bar and its tube are coupled both ways: the tube shortens the bar's
@@ -270,8 +290,6 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 
 ## Ideas discussed, not built
 
-- **A mallet that loses energy** (Hunt-Crossley contact): the change the recordings point to for
-  the marimba.
 - **Vibraphone** (next): aluminium bars, the same 1 : 4 : 10 cut, long ring, and a motor turning
   discs in the tubes. The motor is one shaft, so its tremolo should be shared by every bar: render
   the bar and the tube as separate recordings and move the tube's level live. Metal needs its own

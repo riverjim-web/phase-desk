@@ -3,7 +3,9 @@
 What is checked, and the pass lines (fixed before running):
  M1 bar      The page's mode solver on a plain bar gives the textbook partials of a free bar (roots of
              cos x cosh x = 1): first four within 2 cents. On the marimba's cut bar it agrees with scipy on the
-             same grid within 0.001 cent, and the cut tunes the partials to 1 : 4 : 10 within 0.1 cent.
+             same grid within 0.001 cent, and the cut tunes the partials to 1 : 4 : 10 within 0.1 cent. The cut is
+             graduated: every bar from E2 to E7 has its second and third partials within 0.1 cent of the lines
+             measured from the recordings (above A#5 only the second is set), and equals scipy within 0.001 cent.
  M2 strike   One strike rendered by the page equals mallet_ref.py, an independent Python version of the same
              equations (adaptive high-order integrator instead of the page's fixed steps): residual below -60 dB,
              at 48 kHz and at the chart's 16 kHz. Peak force within 0.5 %, the impulse delivered and the level
@@ -36,7 +38,7 @@ from common import session, run, load, save, db
 import mallet_ref as R
 
 CITED = dict(E=9.29e9, rho=782, b=0.04, h=0.02, kHard=4.2e8, mHard=0.012)   # McAdams, Chaigne, Roussarie 2004 (gammaB was 8 there; it is fitted to recordings now)
-FITTED = dict(gammaB=5.9, eta=440e-9, gap=0.53, tubeQx=28)                     # calibration/fit1.py on the Iowa recordings
+FITTED = dict(gammaB=5.9, eta=440e-9, gap=0.53, tubeQx=28, pSoft=2.25, pHard=1.5, dref=8e-4)   # calibration/fit1.py and fit3.py on the Iowa recordings (pHard is Hertz's 1.5, as cited)
 SR = 44100
 out, allok = {}, True
 
@@ -73,7 +75,7 @@ def partial(x, sr, f, t0, t1, win):
 
 
 JS_M = "() => { const M = window.PhaseDesk.mallet; return JSON.parse(JSON.stringify({BARS: M.BARS, MALLET: M.MALLET, AIR: M.AIR, SPOTS: M.SPOTS, HAND: M.HAND, BAR_MODES: M.BAR_MODES, BAR_GRID: M.BAR_GRID})); }"
-JS_SHAPE = "(id) => { const s = window.PhaseDesk.mallet.barShape(id); return { lam: Array.from(s.lam), node: s.node, area: s.area }; }"
+JS_SHAPE = "(a) => { const s = Array.isArray(a) ? window.PhaseDesk.mallet.barShape(a[0], a[1]) : window.PhaseDesk.mallet.barShape(a); return { lam: Array.from(s.lam), node: s.node, area: s.area }; }"
 JS_NOTE = """([f, h, x, sr, lossless]) => { const r = window.PhaseDesk.mallet.barRender('marimba', f, h, x, sr, { lossless });
   return { out: Array.from(r.out), gain: r.gain, contact: r.contact, maxF: r.maxF, impulse: r.impulse, as: r.as, energy: r.energy, energy0: r.energy0,
     m1: Math.hypot(r.p[0], r.w[0] * r.q[0]), m2: Math.hypot(r.p[1], r.w[1] * r.q[1]) }; }"""
@@ -83,6 +85,14 @@ with session() as page:
     C = R.from_page(m)
     assert m["BAR_GRID"] == R.GRID
     S = R.shape(C)
+    shapes = {}
+
+    def shp(f1):
+        """the reference's shape of the bar that plays f1"""
+        Cc = R.cut(C, f1); key = (Cc["depth"], Cc["width"])
+        if key not in shapes:
+            shapes[key] = R.shape(Cc)
+        return shapes[key]
 
     # the cited constants are the published ones
     ok = all(abs(C[k] / v - 1) < 1e-12 for k, v in list(CITED.items()) + list(FITTED.items()))
@@ -103,13 +113,35 @@ with session() as page:
     lw = np.array(page.evaluate(JS_SHAPE, "wrong")["lam"])
     bad = max(abs(cents(math.sqrt(lw[1] / lw[0]), 4)), abs(cents(math.sqrt(lw[2] / lw[0]), 10)))
     ok4 = check("M1 rejects a shallower cut", bad > 0.1, f"depth 0.58 is {bad:.1f} cents out")
-    out["M1"] = {"plain_bar_cents": err, "cut_vs_scipy_cents": e_ref, "tuning_cents": tune, "wrong_cut_cents": bad, "pass": ok1 and ok2 and ok3 and ok4}
+    # the graduated cuts: every bar's partials sit on the lines measured from the recordings
+    TUNE = dict(second=[4.0, 75.0, 0.0755], third=[10.0, 62.25, 0.1851], both=82, floor=2.8)   # calibration/cuts.py on the Iowa recordings
+    okt = check("M1 the measured tuning lines", m["BARS"]["marimba"]["tune"] == TUNE and m["BARS"]["marimba"]["cutFrom"] == 48 and len(m["BARS"]["marimba"]["cuts"]) == 49, str(m["BARS"]["marimba"]["tune"]))
+
+    def want(key, midi):
+        top, knee, fall = TUNE[key]; mm = min(96, max(48, midi))
+        return max(TUNE["floor"], top if mm <= knee else top - fall * (mm - knee))
+
+    worst_g, worst_s, table = 0.0, 0.0, []
+    for midi in range(40, 101):
+        f1 = 440 * 2 ** ((midi - 69) / 12)
+        lam = np.array(page.evaluate(JS_SHAPE, ["marimba", f1])["lam"])
+        r2, r3 = math.sqrt(lam[1] / lam[0]), math.sqrt(lam[2] / lam[0])
+        worst_g = max(worst_g, abs(cents(r2, want("second", midi))), abs(cents(r3, want("third", midi))) if midi <= TUNE["both"] else 0)
+        worst_s = max(worst_s, max(abs(cents(math.sqrt(a), math.sqrt(b))) for a, b in zip(lam, shp(f1)["lam"])))
+        table.append([midi, r2, r3])
+    ok5 = check("M1 graduated cuts", worst_g <= 0.1 and worst_s <= 0.001, f"61 bars: partials within {worst_g:.4f} cents of the measured lines, page against scipy {worst_s:.1e} cents; B6 rings at 1 : {table[55][1]:.2f} : {table[55][2]:.2f}")
+    lam = np.array(page.evaluate(JS_SHAPE, ["marimba", 440 * 2 ** ((84 - 69) / 12)])["lam"])
+    badg = abs(cents(math.sqrt(lam[1] / lam[0]), want("second", 85)))
+    ok6 = check("M1 rejects the next bar's tuning", badg > 0.1, f"C6 against C#6's line: {badg:.1f} cents out")
+    out["M1"] = {"plain_bar_cents": err, "cut_vs_scipy_cents": e_ref, "tuning_cents": tune, "wrong_cut_cents": bad, "graduated_worst_cents": worst_g, "ratios_by_midi": table,
+                 "pass": ok1 and ok2 and ok3 and ok4 and okt and ok5 and ok6}
 
     # ---- M2: one strike against the reference
     cases = [(440.0, 0.5, "off", 48000), (220.0, 1.0, "center", 48000), (880.0, 0.0, "edge", 48000), (1760.0, 0.25, "off", 48000),
              (110.0, 0.5, "off", 48000), (349.2, 0.6, "node", 48000), (523.25, 0.6, "off", 16000), (261.63, 0.8, "center", 16000)]
     worst, rows = -999.0, []
     for f1, hard, spot, sr in cases:
+        S = shp(f1)
         x = R.spot(C, S, spot)
         r = page.evaluate(JS_NOTE, [f1, hard, x, sr, False])
         y, I = R.note(C, S, f1, hard, x, sr)
@@ -130,12 +162,13 @@ with session() as page:
     # a reference with a mallet 2 % stiffer has to be told apart
     Cw = dict(C, kHard=C["kHard"] * 1.02, kSoft=C["kSoft"] * 1.02)
     f1, hard, spot, sr = cases[0]
+    S = shp(f1)
     yw, _ = R.note(Cw, S, f1, hard, R.spot(C, S, spot), sr)
     bad = resid_db(np.array(page.evaluate(JS_NOTE, [f1, hard, R.spot(C, S, spot), sr, False])["out"]), yw)
     okr = check("M2 rejects a 2 % stiffer mallet", bad > -60, f"residual {bad:.1f} dB")
     eworst = 0.0
     for f1, hard, spot in ((440.0, 0.5, "off"), (1760.0, 1.0, "edge"), (110.0, 0.0, "center"), (880.0, 0.3, "node")):
-        r = page.evaluate(JS_NOTE, [f1, hard, R.spot(C, S, spot), 48000, True])
+        r = page.evaluate(JS_NOTE, [f1, hard, R.spot(C, shp(f1), spot), 48000, True])
         eworst = max(eworst, abs(r["energy"] / r["energy0"] - 1))
     oke = check("M2 energy, losses off", eworst <= 1e-4, f"worst change {eworst * 100:.5f} %")
     ct = [page.evaluate(JS_NOTE, [440.0, ti / 15, 0.4, 48000, False])["contact"] for ti in range(16)]
@@ -159,6 +192,8 @@ with session() as page:
         return p
 
     F0 = 440 * 2 ** ((65 - 69) / 12)
+    S = shp(F0)
+    RAT = (1, want("second", 65), want("third", 65))   # F4: the second partial at 4x, the third already below 10x
     B = R.bar(C, S, F0); T = R.tube(C, S, B, F0)
     law = [T["a_s"], B["al"][1], B["al"][2]]
     m3 = {}
@@ -179,10 +214,10 @@ with session() as page:
         late.append(first / SR * 1000)
     ok_b = check("M3 onsets", all(0 <= v <= 1 for v in late), f"{len(late)} notes, first sound {min(late):.3f} to {max(late):.3f} ms after the schedule")
     t0 = ev[0][1]
-    meas = [partial(x, SR, F0, t0 + 0.15, t0 + 0.7, 0.03), partial(x, SR, 4 * F0, t0 + 0.03, t0 + 0.25, 0.01), partial(x, SR, 10 * F0, t0 + 0.012, t0 + 0.04, 0.004)]   # read early: with the fitted losses this partial is 60 dB down after 65 ms
-    pc = [cents(meas[i][0], F0 * (1, 4, 10)[i]) for i in range(3)]
+    meas = [partial(x, SR, F0, t0 + 0.15, t0 + 0.7, 0.03), partial(x, SR, RAT[1] * F0, t0 + 0.03, t0 + 0.25, 0.01), partial(x, SR, RAT[2] * F0, t0 + 0.012, t0 + 0.04, 0.004)]   # read early: with the fitted losses this partial is 60 dB down after 65 ms
+    pc = [cents(meas[i][0], F0 * RAT[i]) for i in range(3)]
     dc = [meas[i][1] / law[i] - 1 for i in range(3)]
-    ok_c = check("M3 partials 1, 4, 10", max(abs(v) for v in pc) <= 1, f"off by {pc[0]:+.3f}, {pc[1]:+.3f}, {pc[2]:+.3f} cents")
+    ok_c = check(f"M3 partials 1, {RAT[1]:.0f}, {RAT[2]:.2f}", max(abs(v) for v in pc) <= 1, f"off by {pc[0]:+.3f}, {pc[1]:+.3f}, {pc[2]:+.3f} cents")
     ok_d = check("M3 decay of each partial", max(abs(v) for v in dc) <= 0.02, f"{meas[0][1]:.2f}, {meas[1][1]:.2f}, {meas[2][1]:.1f} per second; law {law[0]:.2f}, {law[1]:.2f}, {law[2]:.1f}")
     wrong = abs(meas[0][1] / B["al"][0] - 1)
     ok_e = check("M3 rejects the bar without its tube", wrong > 0.02, f"the bare bar's rate is {wrong * 100:.0f} % out")
@@ -229,6 +264,7 @@ with session() as page:
 
     def stroke_ref(midi, hard, spot, sr, hand, g=None):
         f1 = 440 * 2 ** ((midi - 69) / 12)
+        S = shp(f1)
         x0 = R.spot(C, S, spot); L = R.bar(C, S, f1)["L"]
         if g is None:
             y0, I0 = R.note(C, S, f1, hard, x0, sr); g = R.level(C, S, y0, I0)

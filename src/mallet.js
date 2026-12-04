@@ -11,15 +11,24 @@ const BARS = {
     name: 'Marimba',
     E: 9.29e9, rho: 782, b: 0.04, h: 0.02, // wood: Young's modulus N/m², density kg/m³; bar width and uncut thickness m (cited)
     gammaB: 5.9, eta: 440e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (law cited; both numbers fitted: the cited 8 and at most 200 ns rang too short low down and too long high up)
-    depth: 0.6, width: 0.524098, power: 3.173226, // the arch: solved on this grid so the partials are 1 : 4 : 10
+    depth: 0.6, width: 0.524098, power: 3.173226, // the arch of the low bars: solved on this grid so the partials are 1 : 4 : 10
+    // The arch is graduated as on the recorded marimba (calibration/partials.py, cuts.py): the third partial holds 10x up to about D4
+    // and the second holds 4x up to D#5; above those each slides down in a straight line toward a plain bar's, as measured.
+    // `cuts` is [depth, width] for each semitone from C3 (midi 48), solved for those targets; pitches outside take the nearest end.
+    tune: { second: [4.0, 75.0, 0.0755], third: [10.0, 62.25, 0.1851], both: 82, floor: 2.8 }, // [ratio held, up to midi, then falling this much a semitone]; both partials solved up to midi `both`, then only the second; a thin bar cannot go below 2.76
+    cutFrom: 48,
+    cuts: [[0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.57215066, 0.48913061], [0.54768938, 0.45774054], [0.52936237, 0.43294158], [0.51444722, 0.41126958], [0.50185859, 0.39127118], [0.49102809, 0.37209786], [0.48166768, 0.35318865], [0.47366584, 0.33411738], [0.4670458, 0.3145087], [0.46196078, 0.29398781], [0.45871882, 0.27215407], [0.45788331, 0.24849397], [0.46041584, 0.22236188], [0.44661628, 0.21953274], [0.4325808, 0.21526404], [0.41835903, 0.20948748], [0.40450179, 0.20126036], [0.39164969, 0.18991818], [0.38149962, 0.17370351], [0.37716824, 0.15090459], [0.35548731, 0.15090459], [0.33161888, 0.15090459], [0.30513372, 0.15090459], [0.27546837, 0.15090459], [0.24186396, 0.15090459], [0.20326602, 0.15090459], [0.15815137, 0.15090459], [0.10420768, 0.15090459], [0.0454922, 0.15090459], [0.0454922, 0.15090459], [0.0454922, 0.15090459], [0.0454922, 0.15090459], [0.0454922, 0.15090459], [0.0454922, 0.15090459]],
     tubeR: 0.02, // m (chosen: as wide as the bar)
     gap: 0.53, // share of the air the bar moves over the mouth that goes into the tube (fitted)
     tubeQx: 28, // extra loss of a mouth with a bar hanging over it, as a Q beside the wall and radiation losses (fitted)
   },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
-// stays on a bar for about 4 ms. The recorded yarn, cord and rubber mallets all sit near heads 4 and 5 of the 16. The mallet arrives at v0, and is lifted (its force faded) between lift0 and lift1.
-const MALLET = { kSoft: 3e5, kHard: 4.2e8, mSoft: 0.03, mHard: 0.012, v0: 1.5, lift0: 0.008, lift1: 0.01, jRef: 0.06 };
+// stays on a bar for about 4 ms. The force goes as the squeeze to a power: 1.5 for the hard ball (Hertz, as cited), rising in a straight line to pSoft for the
+// softest head, because wound yarn stiffens faster than a ball as it is squeezed; K is the stiffness the head shows at a squeeze of dref.
+// pSoft is fitted: of the powers 1.5, 2, 2.5 and 3, the recordings sit closest to 2 at the heads the recorded mallets match (calibration/fit3.py),
+// and 2.25 at the soft end puts 2 there. The recorded yarn, cord and rubber mallets sit at heads 3, 5 and 6 of the 16. The mallet arrives at v0, and is lifted (its force faded) between lift0 and lift1.
+const MALLET = { kSoft: 3e5, kHard: 4.2e8, mSoft: 0.03, mHard: 0.012, v0: 1.5, pSoft: 2.25, pHard: 1.5, dref: 8e-4, lift0: 0.008, lift1: 0.01, jRef: 0.06 };
 const AIR = { c: 343, rho: 1.2, along: 0.25, up: 0.6 }; // the ear: 25 cm along the bar from its middle, 60 cm up
 // No two strokes of a player are alike. With Strokes on Varied a channel plays these five in a shuffled order: [speed as a multiple of v0, metres along the bar from the aimed spot].
 // The sizes are chosen, not measured. Each one is a full strike of its own, so a faster stroke is also shorter on the bar and brighter.
@@ -29,14 +38,17 @@ const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_K
 
 /* the bar's shape, solved once: frequencies and mode shapes in units that every pitch shares */
 const barShapes = {};
-function barShape(id) {
-  if (barShapes[id]) return barShapes[id];
-  const C = BARS[id], N = BAR_GRID, n = N + 1, h = 1 / N, p = BAR_MODES + 6;
+const cutOf = (C, f1) => { const k = C.cuts && f1 ? C.cuts[Math.max(0, Math.min(C.cuts.length - 1, Math.round(69 + 12 * Math.log2(f1 / 440)) - C.cutFrom))] : null; return k ? { depth: k[0], width: k[1] } : { depth: C.depth, width: C.width }; };
+// the shape of the bar that plays f1 (without f1: the low bars' shape)
+function barShape(id, f1) {
+  const C = BARS[id], cut = cutOf(C, f1), key = id + '|' + cut.depth + '|' + cut.width;
+  if (barShapes[key]) return barShapes[key];
+  const N = BAR_GRID, n = N + 1, h = 1 / N, p = BAR_MODES + 6;
   const t = new Float64Array(n), m = new Float64Array(n);
   let area = 0;
   for (let j = 0; j < n; j++) {
-    const u = Math.abs(j / N - 0.5) / (C.width / 2);
-    t[j] = u < 1 ? 1 - C.depth * (1 - Math.pow(u, C.power)) : 1;
+    const u = Math.abs(j / N - 0.5) / (cut.width / 2);
+    t[j] = u < 1 ? 1 - cut.depth * (1 - Math.pow(u, C.power)) : 1;
     m[j] = t[j] * h * (j === 0 || j === N ? 0.5 : 1);
     area += m[j];
   }
@@ -111,7 +123,7 @@ function barShape(id) {
   for (let j = 0; j < n; j++) { r1[j] = 1 / Math.sqrt(area); r2[j] = (j / N - 0.5) / Math.sqrt(iz); }
   let node = 0.2;
   for (let j = 0; j < N / 2; j++) if (phi[0][j] * phi[0][j + 1] <= 0) { node = (j + phi[0][j] / (phi[0][j] - phi[0][j + 1])) / N; break; }
-  return (barShapes[id] = { t, m, area, node, lam: lam.slice(2, 2 + BAR_MODES), phi, r1, r2 });
+  return (barShapes[key] = { t, m, area, node, lam: lam.slice(2, 2 + BAR_MODES), phi, r1, r2 });
 }
 // eigenvalues and vectors of a small symmetric matrix by Jacobi rotations; H comes back diagonal, V holds the vectors in columns
 function jacobi(H, V, p) {
@@ -133,10 +145,10 @@ function jacobi(H, V, p) {
   }
 }
 const barAt = (v, x) => { const u = clamp(x, 0, 1) * BAR_GRID, j = Math.min(BAR_GRID - 1, Math.floor(u)), a = u - j; return (1 - a) * v[j] + a * v[j + 1]; };
-const spotOf = (id, spot) => { const x = SPOTS[spot] == null ? SPOTS.off : SPOTS[spot]; return x < 0 ? barShape(id).node : x; };
+const spotOf = (id, spot, f1) => { const x = SPOTS[spot] == null ? SPOTS.off : SPOTS[spot]; return x < 0 ? barShape(id, f1).node : x; };
 function malletOf(hard) {
   const M = MALLET, hd = clamp(hard, 0, 1);
-  return { K: Math.exp(Math.log(M.kSoft) + hd * (Math.log(M.kHard) - Math.log(M.kSoft))), m: M.mSoft + hd * (M.mHard - M.mSoft) };
+  return { K: Math.exp(Math.log(M.kSoft) + hd * (Math.log(M.kHard) - Math.log(M.kSoft))), m: M.mSoft + hd * (M.mHard - M.mSoft), p: M.pSoft + hd * (M.pHard - M.pSoft) };
 }
 const malletLift = (t) => (t <= MALLET.lift0 ? 1 : t >= MALLET.lift1 ? 0 : 0.5 * (1 + Math.cos((Math.PI * (t - MALLET.lift0)) / (MALLET.lift1 - MALLET.lift0))));
 
@@ -158,7 +170,7 @@ function barTube(C, S, f1, sc, ab) {
 // The sound is the bar's own radiation, mode by mode, plus the tube's: the first mode's motion, swelling in.
 function barRender(id, f1, hard, x, sr, opt) {
   opt = opt || {};
-  const C = BARS[id], S = barShape(id), n = BAR_MODES, M = malletOf(hard);
+  const C = BARS[id], S = barShape(id, f1), n = BAR_MODES, M = malletOf(hard);
   const w1 = 2 * Math.PI * f1, L = Math.pow((S.lam[0] * C.E * C.h * C.h) / (12 * C.rho), 0.25) / Math.sqrt(w1);
   const sc = 1 / Math.sqrt(C.rho * C.b * C.h * L);
   const w = new Float64Array(n), al = new Float64Array(n), wd = new Float64Array(n), ph = new Float64Array(n), D = new Float64Array(n);
@@ -193,18 +205,20 @@ function barRender(id, f1, hard, x, sr, opt) {
   const vIn = opt.v || MALLET.v0;
   let b1 = 0, v1 = 0, b2 = 0, v2 = 0, y = 0, vy = vIn, sumF = 0, sumTF = 0, maxF = 0, tIn = -1, tOut = 0;
   const reach = (qq, r1, r2) => { let s = rg1 * r1 + rg2 * r2; for (let i = 0; i < n; i++) s += ph[i] * qq[i]; return s; };
-  const push = (tt, yy, sur) => { const dd = yy - sur; return dd > 0 ? M.K * dd * Math.sqrt(dd) * malletLift(tt) : 0; };
+  // a yarn head stiffens faster than a hard ball: force goes as squeeze to the power M.p; K keeps its meaning at a squeeze of dref
+  const Kp = M.K * Math.pow(MALLET.dref, 1.5 - M.p);
+  const push = (tt, dd) => (dd > 0 ? Kp * Math.pow(dd, M.p) * malletLift(tt) : 0);
   const qt = new Float64Array(n), pt = new Float64Array(n);
   let nb1 = 0, nb2 = 0, ny = 0;
   for (let k = 0; k < nc; k++) {
     for (let j = 0; j < os; j++) {
-      const tt = (k * os + j) * dt, F0 = push(tt, y, reach(q, b1, b2));
+      const tt = (k * os + j) * dt, F0 = push(tt, y - reach(q, b1, b2));
       if (j === 0) { let s = 0; for (let i = 0; i < n; i++) s += D[i] * (ph[i] * F0 - 2 * al[i] * p[i] - w[i] * w[i] * q[i]); out[k] = s; }
       if (F0 > 0 || y + vy * dt > reach(q, b1, b2) - 1e-5) {
         // Near contact: look ahead with the force held, then redo the step twice with the force running in a straight
         // line to its value at the far end. Each mode's answer to such a force is exact, so the fast modes stay true.
         for (let i = 0; i < n; i++) { const qp = (ph[i] * F0) / (w[i] * w[i]); qt[i] = qp + a11[i] * (q[i] - qp) + a12[i] * p[i]; }
-        let F1 = push(tt + dt, y + vy * dt - (0.5 * F0 * dt * dt) / M.m, reach(qt, b1 + v1 * dt + 0.5 * rg1 * F0 * dt * dt, b2 + v2 * dt + 0.5 * rg2 * F0 * dt * dt));
+        let F1 = push(tt + dt, y + vy * dt - (0.5 * F0 * dt * dt) / M.m - reach(qt, b1 + v1 * dt + 0.5 * rg1 * F0 * dt * dt, b2 + v2 * dt + 0.5 * rg2 * F0 * dt * dt));
         for (let pass = 0; pass < 2; pass++) {
           const sl = (F1 - F0) / dt, hd = 0.5 * F0 * dt * dt + (sl * dt * dt * dt) / 6, im = 0.5 * (F0 + F1) * dt;
           for (let i = 0; i < n; i++) {
@@ -212,7 +226,7 @@ function barRender(id, f1, hard, x, sr, opt) {
             qt[i] = base + vp * dt + a11[i] * dq + a12[i] * dp; pt[i] = vp + a21[i] * dq + a22[i] * dp;
           }
           nb1 = b1 + v1 * dt + rg1 * hd; nb2 = b2 + v2 * dt + rg2 * hd; ny = y + vy * dt - hd / M.m;
-          if (pass === 0) F1 = push(tt + dt, ny, reach(qt, nb1, nb2));
+          if (pass === 0) F1 = push(tt + dt, ny - reach(qt, nb1, nb2));
           else { v1 += rg1 * im; v2 += rg2 * im; vy -= im / M.m; }
         }
         q.set(qt); p.set(pt); b1 = nb1; b2 = nb2; y = ny;
@@ -267,7 +281,7 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
   let rec = barTape.get(key);
   if (rec && (rec.data || lean)) { barTape.delete(key); barTape.set(key, rec); return rec; }
   const f1 = 440 * Math.pow(2, (midi - 69) / 12);
-  let x = spotOf(id, spot), v = MALLET.v0, gain = 0;
+  let x = spotOf(id, spot, f1), v = MALLET.v0, gain = 0;
   if (hand) {
     // a varied stroke is set at the level of the plain one, so a harder stroke is louder as well as brighter
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];

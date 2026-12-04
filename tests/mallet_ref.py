@@ -16,7 +16,8 @@ def from_page(m, inst="marimba"):
     """the page's constants, under the names used here (the equations below are this file's own)"""
     B, M, A = m["BARS"][inst], m["MALLET"], m["AIR"]
     C = {k: B[k] for k in ("E", "rho", "b", "h", "gammaB", "eta", "depth", "width", "power", "tubeR", "gap", "tubeQx")}
-    C.update({k: M[k] for k in ("kSoft", "kHard", "mSoft", "mHard", "v0", "lift0", "lift1", "jRef")})
+    C["cuts"], C["cutFrom"] = B.get("cuts"), B.get("cutFrom", 0)
+    C.update({k: M[k] for k in ("kSoft", "kHard", "mSoft", "mHard", "v0", "pSoft", "pHard", "dref", "lift0", "lift1", "jRef")})
     C.update(c=A["c"], air=A["rho"], earAlong=A["along"], earUp=A["up"], modes=m["BAR_MODES"], spots=m["SPOTS"])
     return C
 
@@ -28,6 +29,13 @@ def profile(C):
     i = u < 1
     t[i] = 1 - C['depth'] * (1 - u[i] ** C['power'])
     return xi, t
+
+def cut(C, f1):
+    """the constants of the bar that plays f1: its own arch from the table"""
+    if not C.get('cuts'): return C
+    k = int(np.floor(69 + 12 * np.log2(f1 / 440) + 0.5)) - C['cutFrom']
+    d, w = C['cuts'][max(0, min(len(C['cuts']) - 1, k))]
+    return dict(C, depth=d, width=w)
 
 def shape(C):
     """dimensionless modes: lam (omega^2 in units of E h^2 / (12 rho L^4)), phi (mass-normalised), rigid pair"""
@@ -106,9 +114,17 @@ def contact(C, S, B, T, hard, x, lossless=False):
     n = len(ph)
     w = B['w']; al = B['al'].copy(); al[0] = T['a_s']
     if lossless: al = np.zeros(n)
+    mu = C.get('mu', 0.0)   # a head that loses energy as it is squeezed (Hunt and Crossley); tried against the recordings in calibration/fit3.py and not adopted
+    if lossless: mu = 0.0
+    # the spring's exponent runs from pSoft to pHard with the head; K keeps its meaning at a squeeze of dref
+    pexp = C['pexp'] if 'pexp' in C else C.get('pSoft', 1.5) + hard * (C.get('pHard', 1.5) - C.get('pSoft', 1.5))
+    Kp = K * C.get('dref', 8e-4) ** (1.5 - pexp)
     def force(t, s):
         d = s[-2] - (ph @ s[2:2 + n] + rg @ s[0:2])
-        return K * d ** 1.5 * lift(C, t) if d > 0 else 0.0
+        if d <= 0: return 0.0
+        # Hunt and Crossley: the head pushes back harder while it is being squeezed than while it springs out
+        dv = s[-1] - (ph @ s[4 + n:4 + 2 * n] + rg @ s[2 + n:4 + n])
+        return max(0.0, Kp * d ** pexp * (1 + mu * dv) * lift(C, t))
     def rhs(t, s):
         F = force(t, s)
         q = s[0:2 + n]; p = s[2 + n:4 + 2 * n]
