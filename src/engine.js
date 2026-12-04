@@ -141,7 +141,19 @@ const PRESETS = {
       V({ drift: 16, pan: 0.1, level: -3, inst: 'marimba', tone: 0.6, spot: 'center', decay: 2, send: 0.3 }),
     ],
     result: RES({ mute: false, level: -9, oct: 1, inst: 'marimba', tone: 0.8, spot: 'center', decay: 2, send: 0.35 }),
-    master: { level: -1, roomSize: 1.8, roomDamp: 0.5 },
+    master: { level: -3, roomSize: 1.8, roomDamp: 0.5 },
+  },
+  // two vibraphones with the pedal half down: aluminium bars that ring on, so the loop hangs in the air and the drift is heard as harmony
+  alloy: {
+    tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.4, spot: 'center', decay: 2.4, send: 0.25 }),
+      V({ drift: 20, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
+    ],
+    result: RES({ mute: false, level: -12, oct: 1, inst: 'vibraphone', tone: 0.53, spot: 'center', decay: 1.2, send: 0.35 }),
+    master: { level: -6, roomSize: 2.2, roomDamp: 0.45 },
   },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {
@@ -323,18 +335,22 @@ function createEngine(ctx, dest, opt) {
   // A mallet voice plays a recording of a modelled strike (mallet.js). Tape speed and drift bend it as they would a tape,
   // and Decay is a damper: it can shorten the bar's own ring to that many seconds, never lengthen it.
   const tapes = new Map();
+  let tapeSec = 0;
   function strikeBar(s, t, midi, tv, cents, hand) {
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
     const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), sp = tv.spot || 'off';
     let rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand, true), buf = tapes.get(rec.key);
-    if (!buf) {
+    if (buf) { tapes.delete(rec.key); tapes.set(rec.key, buf); }
+    else {
       if (!rec.data) rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand);
       buf = ctx.createBuffer(1, rec.data.length, ctx.sampleRate);
       buf.getChannelData(0).set(rec.data);
       tapes.set(rec.key, buf);
       rec.data = null;   // the tape holds it now; barNote plays the stroke again if anyone else asks
-      if (tapes.size > BAR_KEEP) tapes.delete(tapes.keys().next().value);
+      // keep at most BAR_TAPE_SEC seconds of tape (about 46 MB at 48 kHz), dropping what was played longest ago; a dropped strike is worked out again when next needed
+      tapeSec += buf.duration;
+      while (tapeSec > BAR_TAPE_SEC && tapes.size > 1) { const k0 = tapes.keys().next().value; tapeSec -= tapes.get(k0).duration; tapes.delete(k0); }
     }
     let n = oscAt(t);
     while (n + 1 > CAP) { if (!steal(t)) break; n = oscAt(t); }

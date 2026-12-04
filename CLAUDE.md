@@ -14,7 +14,7 @@ in headless Chrome. Read "Not yet verified" before trusting anything about how i
 index.html        built page, one self-contained file; this is what Pages serves
 build.py          concatenates src/ into index.html
 src/head.html     doctype, CSS, body markup, opening <script>
-src/mallet.js     the marimba: bar, mallet and tube, modelled; renders each strike once and keeps it
+src/mallet.js     the marimba and the vibraphone: bar, mallet and tube, modelled; renders each strike once and keeps it
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
@@ -121,6 +121,15 @@ bagpipe project, Ùrlar, whose `MODEL.md` separates the two):
   sounds like: each is a full strike of its own, so the faster one is also shorter on the bar and
   brighter, and the one that lands nearer the center has less of the 4x partial.
 
+**Vibraphone.** `inst: 'vibraphone'` is a second entry in `BARS`: the same model with aluminium
+bars half an inch thick (E 70 GPa, 2700 kg/m3, handbook values) over wider tubes. Built
+2026-12-04 and PROVISIONAL: the losses (`gammaB` 0.6, `eta` 5 ns), the tube (`gap`, `tubeQx`,
+copied from the marimba) and the 1 : 4 : 10 cut on every bar are guesses that no recording has
+checked. With them a bar rings 20 s at F3, 9.5 s at A4 and 2 s at F6 if left alone, so Decay (3 s
+at most) is always the pedal. A kept strike is at most 3.2 s long (`BAR_MAXLEN`), which the pedal
+never outlasts. The engine keeps at most 240 s of strikes (`BAR_TAPE_SEC`, about 46 MB at
+48 kHz) and works a dropped one out again when needed. Alloy is the preset. No motor yet.
+
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
 rate-limited to one per 0.35 s and crossfaded over 0.15 s.
@@ -175,7 +184,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
-| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, ring and pedal against the reference with its constants; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -280,7 +289,7 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   the one place the account name appears. `charts/` holds sample pictures for the README (Classic
   twice, Rosewood once), made with the page's own key; redraw them if the chart's look changes.
 - On 2026-12-04 the owner asked for physically modelled mallet instruments and agreed the order:
-  marimba first (done), then vibraphone, then claves or woodblock. He also agreed that on a mallet
+  marimba first (done), then vibraphone (first version built the same day, without motor or calibration), then claves or woodblock. He also agreed that on a mallet
   channel Tone becomes the mallet and Strike becomes where on the bar it lands. Design choice made
   then: a strike is modelled once and kept like a recording, which suits the tape desk and is cheap
   on a phone.
@@ -290,10 +299,16 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 
 ## Ideas discussed, not built
 
-- **Vibraphone** (next): aluminium bars, the same 1 : 4 : 10 cut, long ring, and a motor turning
-  discs in the tubes. The motor is one shaft, so its tremolo should be shared by every bar: render
-  the bar and the tube as separate recordings and move the tube's level live. Metal needs its own
-  loss law. Then **claves or woodblock**: a plain bar (the solver already does one) with a short ring.
+- **Calibrate the vibraphone** against recordings, as the marimba was: the University of Iowa set
+  has `Vibraphone.sustain.mf` in four files (253 MB). The owner was asked on 2026-12-04 whether to
+  download them; do not download without his yes. The scripts in `calibration/` take the marimba's
+  constants and file names and need an instrument switch.
+- **The vibraphone's motor**: discs turning in the tube mouths. The motor is one shaft, so its
+  tremolo should be shared by every bar of a channel: render the bar and the tube as separate
+  recordings and move the tube's level live. Two channels' motors at slightly different speeds
+  would drift against each other. A low tube takes tens of milliseconds to answer, so a fast motor
+  should give a shallower tremolo low down; a plain level change would miss that.
+- Then **claves or woodblock**: a plain bar (the solver already does one) with a short ring.
 - **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
 - Resume automatically after a host suspension.
 - Share a patch through the URL, or remember the last patch in `localStorage`.

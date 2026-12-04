@@ -26,6 +26,11 @@ What is checked, and the pass lines (fixed before running):
              uses all five about equally (each between 15 and 25 % of 5000 strokes) and never repeats one
              straight away. Through the engine, every note of a run equals the reference for the stroke the
              log says it was (residual below -60 dB), and at least three different strokes are heard.
+ M5 vibes    The vibraphone is the same model with aluminium bars, so the same lines apply: a strike equals the
+             reference with the vibraphone's constants (residual below -60 dB, level within 0.1 %) and not the
+             marimba's; in a kept note the fundamental and the second partial die at the rates the loss law and
+             the tube give (within 2 %); through the engine the first note equals the reference and the damper
+             brings it to -60 dB in the set time (rate within 2 %).
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
  Each part includes a wrong input that has to fail.
 """
@@ -76,7 +81,7 @@ def partial(x, sr, f, t0, t1, win):
 
 JS_M = "() => { const M = window.PhaseDesk.mallet; return JSON.parse(JSON.stringify({BARS: M.BARS, MALLET: M.MALLET, AIR: M.AIR, SPOTS: M.SPOTS, HAND: M.HAND, BAR_MODES: M.BAR_MODES, BAR_GRID: M.BAR_GRID})); }"
 JS_SHAPE = "(a) => { const s = Array.isArray(a) ? window.PhaseDesk.mallet.barShape(a[0], a[1]) : window.PhaseDesk.mallet.barShape(a); return { lam: Array.from(s.lam), node: s.node, area: s.area }; }"
-JS_NOTE = """([f, h, x, sr, lossless]) => { const r = window.PhaseDesk.mallet.barRender('marimba', f, h, x, sr, { lossless });
+JS_NOTE = """([f, h, x, sr, lossless, id]) => { const r = window.PhaseDesk.mallet.barRender(id || 'marimba', f, h, x, sr, { lossless });
   return { out: Array.from(r.out), gain: r.gain, contact: r.contact, maxF: r.maxF, impulse: r.impulse, as: r.as, energy: r.energy, energy0: r.energy0,
     m1: Math.hypot(r.p[0], r.w[0] * r.q[0]), m2: Math.hypot(r.p[1], r.w[1] * r.q[1]) }; }"""
 
@@ -314,6 +319,62 @@ with session() as page:
     okh6 = check("M4 All the same plays only the plain stroke", len(same) >= 3 and not any(same), f"{len(same)} notes")
     out["M4"] = {"strokes": rows4, "worst_residual_db": worst4, "closest_to_plain_db": apart, "share": share, "engine_strokes": used, "engine_worst_db": worst5, "wrong_stroke_db": wrong5,
                  "pass": okh0 and okh1 and okh2 and okh3 and okh4 and okh5 and okh6}
+
+    # ---- M5: the vibraphone
+    Cv = R.from_page(m, "vibraphone")
+    VIBE = dict(E=70e9, rho=2700, b=0.05, h=0.0127, gammaB=0.6, eta=5e-9, tubeR=0.025, gap=0.53, tubeQx=28)   # provisional: not yet compared with recordings
+    okv0 = check("M5 vibraphone constants", all(abs(Cv[k] / v - 1) < 1e-12 for k, v in VIBE.items()), "aluminium from the handbook; losses and tube provisional")
+    vshapes = {}
+
+    def vshp(f1):
+        Cc = R.cut(Cv, f1); key = (Cc["depth"], Cc["width"])
+        if key not in vshapes:
+            vshapes[key] = R.shape(Cc)
+        return vshapes[key]
+
+    worst6, rows6 = -999.0, []
+    for midi, hard, spot in ((53, 0.4, "off"), (69, 0.6, "center"), (84, 0.8, "off")):
+        f1 = 440 * 2 ** ((midi - 69) / 12); Sv = vshp(f1); x = R.spot(Cv, Sv, spot)
+        r = page.evaluate(JS_NOTE, [f1, hard, x, 48000, False, "vibraphone"])
+        y, I = R.note(Cv, Sv, f1, hard, x, 48000)
+        res = resid_db(np.array(r["out"]), y); g = R.level(Cv, Sv, y, I)
+        okc = res <= -60 and len(r["out"]) == len(y) and abs(r["gain"] / g - 1) < 0.001
+        worst6 = max(worst6, res)
+        rows6.append({"midi": midi, "hard": hard, "spot": spot, "residual_db": res, "pass": bool(okc)})
+        check(f"M5 midi {midi} mallet {hard:.2f} {spot:6s}", okc, f"residual {res:7.1f} dB over {len(y) / 48000:.2f} s, contact {r['contact'] * 1000:.3f} ms")
+        if midi == 69:
+            ym, _ = R.note(C, shp(f1), f1, hard, R.spot(C, shp(f1), spot), 48000)
+            nn = min(len(ym), len(r["out"]))
+            badv = resid_db(np.array(r["out"])[:nn], ym[:nn])
+    okv1 = check("M5 rejects the marimba's bar", badv > -60, f"residual {badv:.1f} dB")
+    # the rates in a kept note
+    f1 = 440.0; Sv = vshp(f1); Bv = R.bar(Cv, Sv, f1); Tv = R.tube(Cv, Sv, Bv, f1)
+    d = np.array(page.evaluate("([midi, ti, spot, sr, hand]) => Array.from(window.PhaseDesk.mallet.barNote('vibraphone', midi, ti, spot, sr, hand).data)", [69, 9, "off", 48000, 0]))
+    f_a, al_a = partial(d, 48000, f1, 0.3, 3.0, 0.05)
+    f_b, al_b = partial(d, 48000, 4 * f1, 0.1, 2.5, 0.02)
+    okv2 = check("M5 ring of the fundamental and the 4x partial", abs(al_a / Tv["a_s"] - 1) <= 0.02 and abs(al_b / Bv["al"][1] - 1) <= 0.02 and abs(cents(f_a, f1)) <= 1 and abs(cents(f_b, 4 * f1)) <= 1,
+                 f"{al_a:.4f} and {al_b:.4f} per second; tube and law give {Tv['a_s']:.4f} and {Bv['al'][1]:.4f} (a ring of {6.908 / Tv['a_s']:.1f} s)")
+    okv3 = check("M5 rejects the bar without its tube", abs(al_a / Bv["al"][0] - 1) > 0.02, f"the bare bar's rate is {abs(al_a / Bv['al'][0] - 1) * 100:.0f} % out")
+    # through the engine
+    pv = patch(root=69, v0={"inst": "vibraphone", "decay": 2.4}, v1={"on": False})
+    info = run(page, "render", {"name": "ml", "patch": pv, "dur": 13, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_0")
+    ev = [e for e in info["log"] if e[0] == 0 and e[4] >= 0]
+    t0 = ev[0][1]; n0 = int(round(t0 * SR))
+    y, I = R.note(Cv, Sv, f1, 0.6, 0.4, SR)
+    y = y * R.level(Cv, Sv, y, I)
+    extra = math.log(1000) / 2.4 - Tv["a_s"]
+    tt = np.arange(len(y)) / SR
+    y = y * np.exp(-extra * np.minimum(tt, 2.4))
+    seg = x[n0:n0 + int(2.3 * SR)].astype(np.float64)
+    res = resid_db(seg, y[:len(seg)])
+    okv4 = check("M5 first note with the pedal at 2.4 s", res <= -60, f"residual {res:.1f} dB over 2.3 s")
+    fd, ald = partial(x, SR, f1, t0 + 0.3, t0 + 2.2, 0.05)
+    want_d = math.log(1000) / 2.4
+    tail = float(np.max(np.abs(x[int((t0 + 2.45) * SR):int((t0 + 5) * SR)])))
+    okv5 = check("M5 the pedal sets the ring", abs(ald / want_d - 1) <= 0.02 and tail == 0, f"rate {ald:.3f} per second, want {want_d:.3f}; silent after 2.45 s: {tail == 0}")
+    out["M5"] = {"strikes": rows6, "worst_residual_db": worst6, "marimba_residual_db": badv, "rates": [al_a, al_b], "law": [Tv["a_s"], Bv["al"][1]], "engine_residual_db": res, "pedal_rate": ald,
+                 "pass": okv0 and all(q["pass"] for q in rows6) and okv1 and okv2 and okv3 and okv4 and okv5}
 
 print("MALLET TEST:", "PASS" if allok else "FAIL")
 save("result_mallet", {"pass": allok, "parts": out})

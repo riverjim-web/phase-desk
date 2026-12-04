@@ -262,6 +262,7 @@ a.key { text-decoration: none; }
       <label><input type="radio" name="preset" id="preset-engine" value="engine"><span>Engine Room</span></label>
       <label><input type="radio" name="preset" id="preset-machines" value="machines"><span>Two Machines</span></label>
       <label><input type="radio" name="preset" id="preset-rosewood" value="rosewood"><span>Rosewood</span></label>
+      <label><input type="radio" name="preset" id="preset-alloy" value="alloy"><span>Alloy</span></label>
     </div>
   </header>
 
@@ -344,6 +345,7 @@ a.key { text-decoration: none; }
             <div class="bank" role="radiogroup" aria-labelledby="lg-inst">
               <label><input type="radio" name="inst" id="inst-tone" value="tone"><i></i><span>Tone</span></label>
               <label><input type="radio" name="inst" id="inst-marimba" value="marimba"><i></i><span>Marimba</span></label>
+              <label><input type="radio" name="inst" id="inst-vibraphone" value="vibraphone"><i></i><span>Vibraphone</span></label>
             </div>
           </div>
           <div class="sect" data-for="vr" data-inst="bar"><span class="lg" id="lg-spot">Strike at</span>
@@ -407,6 +409,7 @@ a.key { text-decoration: none; }
     <p>The desk mixes the voices. Tap a name on the tape strip to bring up that channel's knobs, and tap a blank panel to add a voice. Turn a knob by dragging up or down on it. Double-tap any knob or fader to reset it. The result channel picks out notes where voices coincide.</p>
     <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
     <p>Any channel can play a marimba in place of the plain tone: set Sound to Marimba, or load Rosewood. Nothing is sampled. The page works out a rosewood bar with an arch cut underneath, a mallet landing on it and the tube that hangs below, then keeps each strike like a recording, so Varispeed and Tape bend it as they would a tape. Mallet runs from soft yarn to hard; measured against recordings of a real marimba, concert mallets sit between 3 and 6. Strike at chooses where on the bar the mallet lands: the center leaves out the bright partial two octaves up, and the node, where the cord runs, leaves out the note itself. No two strokes of a player are alike, so with Strokes on Varied a channel plays five slightly different ones in a shuffled order, a little faster or slower and a few millimetres off the aim; the sizes are chosen, not measured. The arch tunes the low bars to ring at 4 and at 10 times the note as well; as on the real marimba it was measured against, the 10 gives way above D4 and the 4 above D#5, each sliding down as the bars get shorter. Decay becomes a damper that can shorten the bar's ring but not lengthen it. As on the real instrument, a soft mallet stays on a short bar too long to let it speak, so higher notes want harder mallets.</p>
+    <p>Vibraphone is the same model with aluminium bars, half an inch thick, over wider tubes; Alloy is a preset for two of them. Metal loses far less than wood, so a bar left alone rings for many seconds and Decay is the pedal: the loop hangs in the air and the drift is heard as harmony more than as rhythm. Its constants are provisional and have not yet been compared with recordings, and it has no motor yet.</p>
     <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
     <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
@@ -442,6 +445,18 @@ const BARS = {
     gap: 0.53, // share of the air the bar moves over the mouth that goes into the tube (fitted)
     tubeQx: 28, // extra loss of a mouth with a bar hanging over it, as a Q beside the wall and radiation losses (fitted)
   },
+  // Aluminium bars half an inch thick over wider tubes. Metal loses far less than wood, so the note rings on for many seconds
+  // and Decay, the damper, is the pedal. PROVISIONAL: nothing here has been compared with a recording yet. E and rho are handbook
+  // values for aluminium alloys; the losses and the tube are guesses, and every bar has the 1 : 4 : 10 cut.
+  vibraphone: {
+    name: 'Vibraphone',
+    E: 70e9, rho: 2700, b: 0.05, h: 0.0127,
+    gammaB: 0.6, eta: 5e-9,
+    depth: 0.6, width: 0.524098, power: 3.173226,
+    tubeR: 0.025,
+    gap: 0.53,
+    tubeQx: 28,
+  },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
 // stays on a bar for about 4 ms. The force goes as the squeeze to a power: 1.5 for the hard ball (Hertz, as cited), rising in a straight line to pSoft for the
@@ -454,7 +469,7 @@ const AIR = { c: 343, rho: 1.2, along: 0.25, up: 0.6 }; // the ear: 25 cm along 
 // The sizes are chosen, not measured. Each one is a full strike of its own, so a faster stroke is also shorter on the bar and brighter.
 const HAND = [[1, 0], [1.07, 0.006], [0.93, -0.006], [1.04, -0.01], [0.96, 0.01]];
 const SPOTS = { center: 0.5, off: 0.4, node: -1, edge: 0.04 }; // where the mallet lands, as a fraction of the length; -1 is the first mode's node
-const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 160;
+const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 160, BAR_TAPE_SEC = 240;
 
 /* the bar's shape, solved once: frequencies and mode shapes in units that every pitch shares */
 const barShapes = {};
@@ -871,7 +886,19 @@ const PRESETS = {
       V({ drift: 16, pan: 0.1, level: -3, inst: 'marimba', tone: 0.6, spot: 'center', decay: 2, send: 0.3 }),
     ],
     result: RES({ mute: false, level: -9, oct: 1, inst: 'marimba', tone: 0.8, spot: 'center', decay: 2, send: 0.35 }),
-    master: { level: -1, roomSize: 1.8, roomDamp: 0.5 },
+    master: { level: -3, roomSize: 1.8, roomDamp: 0.5 },
+  },
+  // two vibraphones with the pedal half down: aluminium bars that ring on, so the loop hangs in the air and the drift is heard as harmony
+  alloy: {
+    tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.4, spot: 'center', decay: 2.4, send: 0.25 }),
+      V({ drift: 20, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
+    ],
+    result: RES({ mute: false, level: -12, oct: 1, inst: 'vibraphone', tone: 0.53, spot: 'center', decay: 1.2, send: 0.35 }),
+    master: { level: -6, roomSize: 2.2, roomDamp: 0.45 },
   },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {
@@ -1053,18 +1080,22 @@ function createEngine(ctx, dest, opt) {
   // A mallet voice plays a recording of a modelled strike (mallet.js). Tape speed and drift bend it as they would a tape,
   // and Decay is a damper: it can shorten the bar's own ring to that many seconds, never lengthen it.
   const tapes = new Map();
+  let tapeSec = 0;
   function strikeBar(s, t, midi, tv, cents, hand) {
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
     const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), sp = tv.spot || 'off';
     let rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand, true), buf = tapes.get(rec.key);
-    if (!buf) {
+    if (buf) { tapes.delete(rec.key); tapes.set(rec.key, buf); }
+    else {
       if (!rec.data) rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand);
       buf = ctx.createBuffer(1, rec.data.length, ctx.sampleRate);
       buf.getChannelData(0).set(rec.data);
       tapes.set(rec.key, buf);
       rec.data = null;   // the tape holds it now; barNote plays the stroke again if anyone else asks
-      if (tapes.size > BAR_KEEP) tapes.delete(tapes.keys().next().value);
+      // keep at most BAR_TAPE_SEC seconds of tape (about 46 MB at 48 kHz), dropping what was played longest ago; a dropped strike is worked out again when next needed
+      tapeSec += buf.duration;
+      while (tapeSec > BAR_TAPE_SEC && tapes.size > 1) { const k0 = tapes.keys().next().value; tapeSec -= tapes.get(k0).duration; tapes.delete(k0); }
     }
     let n = oscAt(t);
     while (n + 1 > CAP) { if (!steal(t)) break; n = oscAt(t); }
@@ -1534,7 +1565,7 @@ async function chartDraw(cv, plan, audio, info, step) {
   g.fillStyle = CHART_INK; g.font = typed(12);
   const fy = G.H / z - C.foot + 22, hz = (f) => (f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz');
   g.fillText('Read like a page: each row is ' + V.rowSec + ' s, left to right, then the next row down. The ticks under a row are seconds.', C.ml, fy);
-  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + (info.bars ? '. A marimba bar also rings near 4 and near 10 times its pitch, lower on the high bars.' : '. The marks high in a row are the strike of each note.'), C.ml, fy + 18);
+  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + (info.bars ? '. A struck bar also rings near 4 and near 10 times its pitch, lower on the high bars.' : '. The marks high in a row are the strike of each note.'), C.ml, fy + 18);
   g.fillText('Each ink is one channel, taken after its fader. Where voices sound together their inks mix and darken.', C.ml, fy + 36);
 }
 

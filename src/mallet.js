@@ -22,6 +22,18 @@ const BARS = {
     gap: 0.53, // share of the air the bar moves over the mouth that goes into the tube (fitted)
     tubeQx: 28, // extra loss of a mouth with a bar hanging over it, as a Q beside the wall and radiation losses (fitted)
   },
+  // Aluminium bars half an inch thick over wider tubes. Metal loses far less than wood, so the note rings on for many seconds
+  // and Decay, the damper, is the pedal. PROVISIONAL: nothing here has been compared with a recording yet. E and rho are handbook
+  // values for aluminium alloys; the losses and the tube are guesses, and every bar has the 1 : 4 : 10 cut.
+  vibraphone: {
+    name: 'Vibraphone',
+    E: 70e9, rho: 2700, b: 0.05, h: 0.0127,
+    gammaB: 0.6, eta: 5e-9,
+    depth: 0.6, width: 0.524098, power: 3.173226,
+    tubeR: 0.025,
+    gap: 0.53,
+    tubeQx: 28,
+  },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
 // stays on a bar for about 4 ms. The force goes as the squeeze to a power: 1.5 for the hard ball (Hertz, as cited), rising in a straight line to pSoft for the
@@ -34,7 +46,7 @@ const AIR = { c: 343, rho: 1.2, along: 0.25, up: 0.6 }; // the ear: 25 cm along 
 // The sizes are chosen, not measured. Each one is a full strike of its own, so a faster stroke is also shorter on the bar and brighter.
 const HAND = [[1, 0], [1.07, 0.006], [0.93, -0.006], [1.04, -0.01], [0.96, 0.01]];
 const SPOTS = { center: 0.5, off: 0.4, node: -1, edge: 0.04 }; // where the mallet lands, as a fraction of the length; -1 is the first mode's node
-const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 160;
+const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 160, BAR_TAPE_SEC = 240;
 
 /* the bar's shape, solved once: frequencies and mode shapes in units that every pitch shares */
 const barShapes = {};
