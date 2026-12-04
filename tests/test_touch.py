@@ -192,7 +192,7 @@ with sync_playwright() as p:
     page.locator("label:has(#preset-alloy)").scroll_into_view_if_needed()
     page.locator("label:has(#preset-alloy)").tap()
     page.wait_for_timeout(900)
-    expect(txt("#lg-tone") == "Mallet" and txt("#toneOut") == "medium 6" and page.locator("#inst-vibraphone").is_checked() and txt("#lenOut") == "10", "Alloy loads two vibraphones: mallet " + txt("#toneOut"))
+    expect(txt("#lg-tone") == "Mallet" and txt("#toneOut") == "medium 7" and page.locator("#inst-vibraphone").is_checked() and txt("#lenOut") == "10", "Alloy loads two vibraphones: mallet " + txt("#toneOut"))
     page.locator("label:has(#preset-rosewood)").scroll_into_view_if_needed()
     page.locator("label:has(#preset-rosewood)").tap()
     page.wait_for_timeout(900)

@@ -17,8 +17,10 @@ def from_page(m, inst="marimba"):
     B, M, A = m["BARS"][inst], m["MALLET"], m["AIR"]
     C = {k: B[k] for k in ("E", "rho", "b", "h", "gammaB", "eta", "depth", "width", "power", "tubeR", "gap", "tubeQx")}
     C["cuts"], C["cutFrom"] = B.get("cuts"), B.get("cutFrom", 0)
+    C.update({k: B[k] for k in ("gamma1", "radK", "radF", "radP", "tubeFlat", "tubeEnd", "dipole") if k in B})   # a metal bar's extra constants
     C.update({k: M[k] for k in ("kSoft", "kHard", "mSoft", "mHard", "v0", "pSoft", "pHard", "dref", "lift0", "lift1", "jRef")})
     C.update(c=A["c"], air=A["rho"], earAlong=A["along"], earUp=A["up"], modes=m["BAR_MODES"], spots=m["SPOTS"])
+    if "ear" in B: C.update(earAlong=B["ear"][0], earUp=B["ear"][1])
     return C
 
 
@@ -67,6 +69,12 @@ def bar(C, S, f1):
     L = (S['lam'][0] * C['E'] * C['h'] ** 2 / (12 * C['rho'])) ** 0.25 / np.sqrt(w1)
     w = w1 * np.sqrt(S['lam'] / S['lam'][0])
     al = C['gammaB'] / 2 + C['eta'] * w * w / 2
+    if C.get('radK'):
+        # a metal bar loses little inside itself: above the fundamental its partials die by what they send into the air, which
+        # rises steeply with pitch and then levels off; the fundamental, hung at its own nodes, keeps a small loss of its own
+        u = (w / (2 * np.pi * C['radF'])) ** C['radP']
+        al = al + C['radK'] * u / (1 + u)
+        al[0] = C['gamma1'] / 2
     sc = 1 / np.sqrt(C['rho'] * C['b'] * C['h'] * L)
     return dict(L=L, w=w, al=al, sc=sc, mass=C['rho'] * C['b'] * C['h'] * L * S['area'])
 
@@ -79,21 +87,31 @@ def tube(C, S, B, f1):
     Sc = St if b >= 2 * a else 2 * ((b / 2) * np.sqrt(a * a - b * b / 4) + a * a * np.arcsin(b / (2 * a)))
     Qrad = np.pi * (1 + ka * ka) / (ka * ka)
     Qwall = np.pi * a * np.sqrt(f1) / (c * 3e-5)
-    Q = 1 / (1 / Qrad + 1 / Qwall + 1 / C['tubeQx'])
+    Q = 1 / (C.get('tubeEnd', 1) / Qrad + 1 / Qwall + 1 / C['tubeQx'])   # tubeEnd: a mouth among other tubes sends out more than a bare pipe end
     at_ = w / (2 * Q)
     Leff = c / (4 * f1)
     Mrad = ra * 0.61 * a / St
     Mtot = ra * Leff / (2 * St)
     phic = at(S, 0.5)[0][0] * B['sc']
-    g = C['gap'] * Sc * w * Mrad * abs(phic) / (2 * np.sqrt(Mtot))
+    gap = C['gap']
+    g = gap * Sc * w * Mrad * abs(phic) / (2 * np.sqrt(Mtot))
     ab = B['al'][0]
+    if C.get('tubeFlat'):
+        # a tube tuned below its bar: bar and tube as two coupled rings, the tube's turning D rad/s slower. The pair's two rates are the
+        # roots of (s - ab)(s - at - iD) + g^2 = 0: the slow one is the bar's ring with the tube drawing on it, and the tube's answer
+        # builds as (1 - exp(-dd t)) / dd with dd complex: it swells, overshoots and settles, turning against the bar as it does
+        D = w * (1 - 2 ** (-C['tubeFlat'] / 1200))
+        r = np.sqrt(((at_ - ab + 1j * D) / 2) ** 2 - g * g)
+        if r.real < 0: r = -r
+        slow = (ab + at_ + 1j * D) / 2 - r
+        return dict(Q=Q, at=at_, g=g, a_s=float(slow.real), a_f=float(slow.real + 2 * r.real), dd=2 * r, gap=gap, Sc=Sc, Mrad=Mrad, Mtot=Mtot, phic=phic)
     half = (at_ - ab) / 2
     disc = half * half - g * g
     if disc > 0:
         r = np.sqrt(disc); a_s = (ab + at_) / 2 - r; a_f = (ab + at_) / 2 + r
     else:                       # too strongly coupled for the two rates to separate: both take the mean
         a_s = a_f = (ab + at_) / 2
-    return dict(Q=Q, at=at_, g=g, a_s=a_s, a_f=a_f, Sc=Sc, Mrad=Mrad, Mtot=Mtot, phic=phic)
+    return dict(Q=Q, at=at_, g=g, a_s=a_s, a_f=a_f, gap=gap, Sc=Sc, Mrad=Mrad, Mtot=Mtot, phic=phic)
 
 def mallet(C, hard):
     K = np.exp(np.log(C['kSoft']) + hard * (np.log(C['kHard']) - np.log(C['kSoft'])))
@@ -146,7 +164,7 @@ def weights(C, S, B):
     D = np.empty(len(k))
     for i in range(len(k)):
         s = np.sum(S['phi'][:, i] * np.exp(-1j * k[i] * r) / r * hgrid)
-        kd = k[i] * C['b']
+        kd = k[i] * C.get('dipole', C['b'])   # the path between a bar's two faces, which push the air opposite ways: its width, unless fitted
         sg = -1.0 if (s * np.exp(1j * k[i] * np.hypot(C['earAlong'], C['earUp']))).real < 0 else 1.0   # with or against the mode's motion
         D[i] = sg * C['b'] * B['L'] * B['sc'] * abs(s) * kd / np.sqrt(1 + kd * kd)
     return D
@@ -185,20 +203,27 @@ def note(C, S, f1, hard, x, sr, dur=None, lossless=False):
     fine = np.linspace(0, C['lift1'], 4001)
     Ff = np.array([Cn['force'](t, Cn['sol'].sol(t)) for t in fine])
     tstar = float(np.sum(fine * Ff) / np.sum(Ff))
-    Gt = C['gap'] * T['Sc'] * w[0] ** 2 * T['Mrad'] * T['phic'] / (2 * T['Mtot'] * np.hypot(C['earAlong'], C['earUp']))
+    Gt = T['gap'] * T['Sc'] * w[0] ** 2 * T['Mrad'] * T['phic'] / (2 * T['Mtot'] * np.hypot(C['earAlong'], C['earUp']))
     tall = np.arange(ntot) / sr
     tq = tall - Tc
     v1 = np.exp(-al[0] * tq) * (pT[0] * np.cos(wd[0] * tq) + (aT[0] + al[0] * pT[0]) / wd[0] * np.sin(wd[0] * tq))   # free velocity, run both ways from Tc
     rise = a_rise(T, tall - tstar)
+    if 'dd' in T:
+        # the same velocity as a turning arrow, so that the tube's answer can lag and turn against it
+        arrow = np.exp((-al[0] + 1j * wd[0]) * tq) * (pT[0] - 1j * (aT[0] + al[0] * pT[0]) / wd[0])
+        tube_out = Gt * (arrow * rise).real
+    else:
+        tube_out = Gt * v1 * rise
     if not lossless:
-        out += np.where(tall >= tstar, Gt * v1 * rise, 0.0)
+        out += np.where(tall >= tstar, tube_out, 0.0)
     info = dict(B=B, T=T, D=D, keep=keep, Tc=Tc, tstar=tstar, F=Ff, fine=fine, qT=qT, pT=pT, wd=wd, al=al, w=w, Cn=Cn, Gt=Gt)
     return out, info
 
 def a_rise(T, tau):
     """how the tube's answer builds on the bar's ring: (1 - exp(-(a_f - a_s) tau)) / (a_f - a_s), or tau when the rates meet"""
-    d = T['a_f'] - T['a_s']
     tau = np.maximum(tau, 0)
+    if 'dd' in T: return (1 - np.exp(-T['dd'] * tau)) / T['dd']      # a tube off its bar's pitch: the same law with a complex rate
+    d = T['a_f'] - T['a_s']
     return tau if d < 1e-9 else (1 - np.exp(-d * tau)) / d
 
 
@@ -206,6 +231,7 @@ def level(C, S, y, I):
     """the page's level rule: a short blow of jRef at the usual spot would put the tube's swell at 0.2; a knock is held to 0.5"""
     T = I['T']; d = T['a_f'] - T['a_s']
     hmax = np.exp(-1) / T['a_s'] if d < 1e-9 else np.exp(-T['a_s'] * np.log(T['a_f'] / T['a_s']) / d) / T['a_f']
+    if 'dd' in T: hmax = 1 / abs(T['dd'])     # a tube off its bar's pitch: where its swell settles
     g = 0.2 / (abs(I['Gt'] * at(S, C['spots']['off'])[0][0] * I['B']['sc']) * C['jRef'] * hmax)
     pk = float(np.max(np.abs(y)))
     return 0.5 / pk if pk * g > 0.5 else g

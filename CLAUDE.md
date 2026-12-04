@@ -18,7 +18,7 @@ src/mallet.js     the marimba and the vibraphone: bar, mallet and tube, modelled
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
-calibration/      the marimba against recordings: measuring and fitting scripts, the measurements, the solver for the cuts
+calibration/      the marimba and the vibraphone against recordings: measuring and fitting scripts, the measurements, the solver for the cuts
 tests/            offline audio tests and a touch test (see below)
 ```
 
@@ -121,14 +121,31 @@ bagpipe project, Ùrlar, whose `MODEL.md` separates the two):
   sounds like: each is a full strike of its own, so the faster one is also shorter on the bar and
   brighter, and the one that lands nearer the center has less of the 4x partial.
 
-**Vibraphone.** `inst: 'vibraphone'` is a second entry in `BARS`: the same model with aluminium
-bars half an inch thick (E 70 GPa, 2700 kg/m3, handbook values) over wider tubes. Built
-2026-12-04 and PROVISIONAL: the losses (`gammaB` 0.6, `eta` 5 ns), the tube (`gap`, `tubeQx`,
-copied from the marimba) and the 1 : 4 : 10 cut on every bar are guesses that no recording has
-checked. With them a bar rings 20 s at F3, 9.5 s at A4 and 2 s at F6 if left alone, so Decay (3 s
-at most) is always the pedal. A kept strike is at most 3.2 s long (`BAR_MAXLEN`), which the pedal
-never outlasts. The engine keeps at most 240 s of strikes (`BAR_TAPE_SEC`, about 46 MB at
-48 kHz) and works a dropped one out again when needed. Alloy is the preset. No motor yet.
+**Vibraphone.** `inst: 'vibraphone'` is a second entry in `BARS`: the same bar, mallet and tube
+with aluminium bars half an inch thick (E 70 GPa, 2700 kg/m3, handbook values). Built 2026-12-04
+and fitted the same day to 42 recorded notes of a real vibraphone (see "Not yet verified"). A
+metal bar loses almost nothing inside itself, and the recordings showed three things the wooden
+bar's laws cannot do. So the vibraphone has three laws of its own, each switched on by a constant
+the marimba does not have (the marimba's arithmetic is untouched):
+- *Partials that die by a floor, a rise and a plateau* (`gammaB`, `radK`, `radF`, `radP`): a
+  partial above the fundamental dies at `gammaB/2 + radK·u/(1+u)` per second, `u = (f/radF)^radP`:
+  1.4 a second below 1 kHz, 7 at 2 kHz, 29 above 4 kHz. The fundamental is left out of this law:
+  it loses `gamma1/2` (0.38 a second) and what its tube draws.
+- *A tube tuned below its bar* (`tubeFlat`, in cents; 36). Bar and tube are two coupled rings.
+  `barTube()` solves the pair's two complex rates; the slow one is the bar's ring, and the tube's
+  answer builds as `(1 - exp(-dd·t)) / dd` with `dd` complex, so it swells, overshoots and settles
+  while turning against the bar. `barRender()` carries that as a second turning arrow. The pull of
+  the tube on the bar's own pitch (a fraction of a cent) is left out: a bar sounds the pitch it is
+  asked for. `tubeEnd` scales what the tube's mouth radiates (1 would be a bare pipe end).
+- *A shorter path between the bar's two faces* (`dipole`, 1.23 cm in place of the 5 cm width),
+  which sets how much of the bar's own sound reaches the ear beside its tube's.
+The bars are graduated like the marimba's (`tune`, `cuts`), on this instrument's own lines: the
+third partial holds 10x up to E4 and the second holds 4x up to G#5. Level for a tube off pitch:
+the reference blow puts the *settled* swell at 0.2. Left alone a bar would ring 18 s at C3 and
+11 s at the top, so Decay (3 s at most) is always the pedal. A kept strike is at most 3.2 s long
+(`BAR_MAXLEN`), which the pedal never outlasts. The engine keeps at most 240 s of strikes
+(`BAR_TAPE_SEC`, about 46 MB at 48 kHz) and works a dropped one out again when needed. Alloy is
+the preset, with the recorded mallet (head 7). No motor yet.
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -184,7 +201,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
-| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, ring and pedal against the reference with its constants; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -249,6 +266,65 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   channel, so a soft mallet on a high bar gives almost no note (the recordings show the same
   trend); every bar the same width and thickness. The first note of each new pitch is worked out when
   first needed (2 to 10 ms in Chrome here; unmeasured on a phone).
+- **The vibraphone.** Built 2026-12-04 on guessed constants, and compared with recordings the
+  same day: 42 single notes of a real vibraphone, C3 to F6, pedal down, motor off, one mallet
+  (University of Iowa Musical Instrument Samples, `Vibraphone.sustain.mf`, four files, 253 MB; the
+  owner approved the download; not in the repo). `calibration/vibes.py` measures them and reads
+  each tube (`iowa_vibraphone.json`), `vibes_fit.py` fits the constants, `cuts.py` solves the
+  cuts, `vibes_bright.py` finds the mallet. Nobody has listened to the fitted version yet.
+  What the recordings showed, and what was fitted:
+  - Ring. A bar left alone rings 12 to 23 s (to -60 dB) up to C5 and 7 to 20 s above, bar by bar,
+    with medians of 18, 19, 11 and 12 s for the four octaves. The first build's guess died in 2 s
+    at the top. `gamma1` 0.76 and `gap` 0.28 give 18 s at C3 falling to 11 s at the top. The ring
+    holds `gap` only loosely (0.15 to 0.4 fit nearly as well).
+  - Tuning. The second partial holds 4x up to G#5 and then falls 0.05 a semitone (3.6 at F6); the
+    third holds 10x up to E4 and falls 0.141 a semitone (6.5 at F6). All 42 bars are solved for
+    both. The instrument itself is 10 cents sharp of A 440 on every bar (A = 442.7 Hz); the page
+    plays at 440.
+  - How partials die. 45 decays of second and third partials, 526 Hz to 5 kHz: about 1.3 a second
+    below 1.1 kHz, 2.3 up to 1.7 kHz, 8 up to 2.4 kHz, 22 to 28 above. Second and third partials
+    at the same frequency die alike, so it goes by frequency, not by which partial. The wood's
+    law (a constant plus frequency squared) misses by a factor of 1.5 in the median at its best;
+    the floor-rise-plateau law by 1.3. A fundamental at 1.4 kHz (F6) rings four times longer than
+    a partial at 1.4 kHz, so the fundamental is kept out of the law. My reading, not measured: the
+    plateau is about what a bar this thin loses by the sound it radiates (air's density times the
+    speed of sound over the bar's mass per area gives 12 to 25 a second), and the rise sits where
+    bending waves in the bar outrun sound in air.
+  - The tubes (`tube_id`: bar and tube as two coupled rings, fitted to the first 0.6 s of each
+    fundamental's turning arrow). 29 of 42 show clearly, C3 to G#5. Every one is tuned below its
+    bar: 19 to 85 cents, quartiles 25 and 48, median 36. A flat tube fits the start of the note
+    within 3 to 5 %; a tube on pitch misses by 10 to 17 % in the low and middle octaves. Tubes are
+    sharper resonators than the first guess: Q 58 at C3 falling to about 15 at G#5 (`tubeQx` 190
+    and `tubeEnd` 1.6 follow that within 12 % in the median). Players' forums describe tuning
+    tubes off the bars to trade loudness for sustain and disagree on which way; no textbook source
+    was found in one search. These recordings say below.
+  - Direct sound. Where a tube shows, the fundamental is nearly all tube: what is there at once
+    is 6 to 20 % of the settled level. With the bar's width as the path between its faces the
+    model's direct sound was four times too strong beside the tube's; `dipole` 1.23 cm puts the
+    median right. Note by note the ratio scatters by a factor of 1.8.
+  - Mallet (`vibes_bright.py`, 14 notes, levels of the 4x and 10x partials and the knock): head 7
+    of the 16, landing just off the center (0.47 of the length), at a median distance of 5.8 dB;
+    heads 6 and 8 are within 1 dB of that. With the strike at the page's "off" spot (0.4) the
+    distance is 6.7 dB and the low bars' 4x partial is 11 dB too strong.
+  Where the model still differs from the recordings:
+  1. The swell is too quick at the bottom and too slow in the middle: time to the fundamental's
+     peak, real against model, 226 / 139 ms at C3, 93 / 85 at A3, 37 / 59 at D#4, 26 / 40 at A4.
+  2. Above A#4 the model's knock is about 15 dB quieter than the recordings' (the same was seen
+     on the marimba and may be the recordings' noise; not looked into).
+  3. From F5 up most recorded bars show no swell at all. Either their tubes answer too fast to
+     see or they do little; the recordings cannot say. The model keeps a tube under every bar.
+  4. With one mallet the recorded top octave is 3 to 5 dB quieter than C4; the model's is 9 to
+     11 dB quieter with head 7 and nearly silent with soft heads (the mallet stays on the bar
+     longer than the bar's period). Level across the compass is a rule here (a reference blow
+     gives every tube the same swell), not a fit.
+  5. Each real bar and tube is its own (ring 12 to 23 s, tubes 19 to 85 cents flat); every model
+     bar follows the median law.
+  6. Not modelled: a second family of partials 40 to 55 dB down that slides from 9.6x the pitch
+     at C#3 to 4.8x at D#5 (twisting or sideways bending); whole multiples of the fundamental at
+     2x, 3x and 5x, 45 to 70 dB down, which are distortion somewhere in the instrument or the
+     recording.
+  Still judgement: the bar's width and thickness (one size for every bar), the tube's radius,
+  the ear's position, and everything the mallets share with the marimba.
 - **Coupling, asked about on 2026-12-04** (on a guitar model most of the life came from coupling
   between parts). Here the bar and its tube are coupled both ways: the tube shortens the bar's
   ring. Not modelled: a mallet landing on a bar that is still moving (notes add up as recordings,
@@ -289,7 +365,7 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   the one place the account name appears. `charts/` holds sample pictures for the README (Classic
   twice, Rosewood once), made with the page's own key; redraw them if the chart's look changes.
 - On 2026-12-04 the owner asked for physically modelled mallet instruments and agreed the order:
-  marimba first (done), then vibraphone (first version built the same day, without motor or calibration), then claves or woodblock. He also agreed that on a mallet
+  marimba first (done), then vibraphone (built and fitted to recordings the same day; no motor yet), then claves or woodblock. He also agreed that on a mallet
   channel Tone becomes the mallet and Strike becomes where on the bar it lands. Design choice made
   then: a strike is modelled once and kept like a recording, which suits the tape desk and is cheap
   on a phone.
@@ -299,15 +375,22 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 
 ## Ideas discussed, not built
 
-- **Calibrate the vibraphone** against recordings, as the marimba was: the University of Iowa set
-  has `Vibraphone.sustain.mf` in four files (253 MB). The owner was asked on 2026-12-04 whether to
-  download them; do not download without his yes. The scripts in `calibration/` take the marimba's
-  constants and file names and need an instrument switch.
 - **The vibraphone's motor**: discs turning in the tube mouths. The motor is one shaft, so its
   tremolo should be shared by every bar of a channel: render the bar and the tube as separate
   recordings and move the tube's level live. Two channels' motors at slightly different speeds
   would drift against each other. A low tube takes tens of milliseconds to answer, so a fast motor
-  should give a shallower tremolo low down; a plain level change would miss that.
+  should give a shallower tremolo low down; a plain level change would miss that. The calibration
+  adds two things to think about: the fundamental is nearly all tube, so closing the tubes takes
+  nearly all of it away; and a disc in the mouth also retunes the tube, which changes how much it
+  draws and how it leans, not only its level.
+- **A longer pedal** for the vibraphone: Decay stops at 3 s, a real bar rings 15. Needs longer
+  kept strikes (`BAR_MAXLEN`, memory) or a strike whose tail is extended by rule.
+- **Read the marimba's tubes the way the vibraphone's were read** (`tube_id` in
+  `calibration/vibes.py`): whether its tubes are on pitch and how much of its fundamental is
+  direct sound were assumed, not measured. The marimba recordings would answer both.
+- **The twisting partial**: the vibraphone recordings show one more family of partials, 40 to
+  55 dB down, sliding from 9.6x the pitch at C#3 to 4.8x at D#5 (a bar twisting, or bending
+  sideways). The model's bar only bends up and down.
 - Then **claves or woodblock**: a plain bar (the solver already does one) with a short ring.
 - **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
 - Resume automatically after a host suspension.

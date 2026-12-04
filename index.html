@@ -409,7 +409,7 @@ a.key { text-decoration: none; }
     <p>The desk mixes the voices. Tap a name on the tape strip to bring up that channel's knobs, and tap a blank panel to add a voice. Turn a knob by dragging up or down on it. Double-tap any knob or fader to reset it. The result channel picks out notes where voices coincide.</p>
     <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
     <p>Any channel can play a marimba in place of the plain tone: set Sound to Marimba, or load Rosewood. Nothing is sampled. The page works out a rosewood bar with an arch cut underneath, a mallet landing on it and the tube that hangs below, then keeps each strike like a recording, so Varispeed and Tape bend it as they would a tape. Mallet runs from soft yarn to hard; measured against recordings of a real marimba, concert mallets sit between 3 and 6. Strike at chooses where on the bar the mallet lands: the center leaves out the bright partial two octaves up, and the node, where the cord runs, leaves out the note itself. No two strokes of a player are alike, so with Strokes on Varied a channel plays five slightly different ones in a shuffled order, a little faster or slower and a few millimetres off the aim; the sizes are chosen, not measured. The arch tunes the low bars to ring at 4 and at 10 times the note as well; as on the real marimba it was measured against, the 10 gives way above D4 and the 4 above D#5, each sliding down as the bars get shorter. Decay becomes a damper that can shorten the bar's ring but not lengthen it. As on the real instrument, a soft mallet stays on a short bar too long to let it speak, so higher notes want harder mallets.</p>
-    <p>Vibraphone is the same model with aluminium bars, half an inch thick, over wider tubes; Alloy is a preset for two of them. Metal loses far less than wood, so a bar left alone rings for many seconds and Decay is the pedal: the loop hangs in the air and the drift is heard as harmony more than as rhythm. Its constants are provisional and have not yet been compared with recordings, and it has no motor yet.</p>
+    <p>Vibraphone is the same model with aluminium bars, half an inch thick; Alloy is a preset for two of them. It was measured against recordings of a real vibraphone, and three things came out unlike the marimba. Metal loses almost nothing inside itself, so a bar left alone rings for some fifteen seconds and Decay is the pedal: the loop hangs in the air and the drift is heard as harmony more than as rhythm. The bright partials go quickly, the higher the quicker, and leave the plain note behind. And each tube is tuned about a third of a semitone below its bar, as on the recorded instrument, which is what lets the bar ring so long: the note swells in, leans a little past its level and settles. The recorded mallet sits near 7, landing just off the center. Here the 10 gives way above E4 and the 4 above G#5. There is no motor yet.</p>
     <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
     <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
@@ -445,17 +445,28 @@ const BARS = {
     gap: 0.53, // share of the air the bar moves over the mouth that goes into the tube (fitted)
     tubeQx: 28, // extra loss of a mouth with a bar hanging over it, as a Q beside the wall and radiation losses (fitted)
   },
-  // Aluminium bars half an inch thick over wider tubes. Metal loses far less than wood, so the note rings on for many seconds
-  // and Decay, the damper, is the pedal. PROVISIONAL: nothing here has been compared with a recording yet. E and rho are handbook
-  // values for aluminium alloys; the losses and the tube are guesses, and every bar has the 1 : 4 : 10 cut.
+  // Aluminium bars half an inch thick, over tubes as wide as the bars. Fitted on 2026-12-04 to 42 recorded notes of a real vibraphone,
+  // C3 to F6, pedal down and motor off (University of Iowa Musical Instrument Samples; calibration/vibes.py, vibes_fit.py, vibes_bright.py).
+  // A metal bar loses almost nothing inside itself, so its losses are of other kinds than wood's, and the recordings show three things
+  // the wooden bar's laws cannot do: partials that die by a floor, a steep rise and a plateau; a tube tuned below its bar; and a
+  // fundamental that is nearly all tube.
   vibraphone: {
     name: 'Vibraphone',
-    E: 70e9, rho: 2700, b: 0.05, h: 0.0127,
-    gammaB: 0.6, eta: 5e-9,
+    E: 70e9, rho: 2700, b: 0.05, h: 0.0127, // aluminium alloy (handbook values); bar width and thickness m (chosen)
+    // A partial above the fundamental dies at gammaB/2 + radK·u/(1+u) per second, u = (its frequency / radF)^radP: about 1.4 a second below 1 kHz,
+    // rising steeply through 2 kHz to 29 a second (all four fitted, to 45 measured decays of second and third partials). The plateau is about
+    // what a bar this thin loses by the sound it sends out. The fundamental, hung at its own nodes, loses gamma1/2 a second and what its tube draws (fitted).
+    gammaB: 2.9, eta: 0, gamma1: 0.76, radK: 27.5, radF: 2500, radP: 6.4,
     depth: 0.6, width: 0.524098, power: 3.173226,
-    tubeR: 0.025,
-    gap: 0.53,
-    tubeQx: 28,
+    // The arch, graduated as on the recorded instrument: the third partial holds 10x up to E4 and the second holds 4x up to G#5, then each slides down a line.
+    tune: { second: [4.0, 79.75, 0.05], third: [10.0, 64.0, 0.1412], both: 89 }, // both partials solved for every bar, C3 to F6
+    cutFrom: 48,
+    cuts: [[0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.59999998, 0.5240977], [0.57178466, 0.48866802], [0.55250621, 0.46403137], [0.53729802, 0.44387052], [0.52458509, 0.42617576], [0.51356023, 0.40993429], [0.50392171, 0.39466502], [0.49526246, 0.37989591], [0.48757629, 0.3654227], [0.48065877, 0.35100552], [0.47456592, 0.33645906], [0.46924317, 0.32164261], [0.46479161, 0.30635153], [0.46125833, 0.29048384], [0.45888425, 0.2737287], [0.45785214, 0.25596849], [0.45581413, 0.24113862], [0.44633835, 0.23776513], [0.43679715, 0.23358945], [0.42726112, 0.2284953], [0.41793298, 0.22215066], [0.40901978, 0.21430383], [0.40084656, 0.20464696], [0.39397821, 0.192682], [0.38940539, 0.17765046], [0.3888518, 0.15864736]],
+    tubeR: 0.025, // m (chosen: as wide as the bar)
+    gap: 0.28, // fitted to how long the fundamentals ring, which holds it only loosely (0.15 to 0.4 fit nearly as well)
+    tubeQx: 190, tubeEnd: 1.6, // the tube's own losses (fitted to how fast 29 tubes answer): an extra loss as a Q, and how much more its mouth sends out than a bare pipe end would (a mouth in a wall would be 2)
+    tubeFlat: 36, // cents the tube is tuned below its bar (fitted: the median of 29 tubes, which run from 19 to 85). Off its bar a tube draws less, so the bar rings longer; its answer swells, overshoots and settles
+    dipole: 0.0123, // m: the path between the bar's two faces, which push the air opposite ways (fitted: with the bar's own width the bar's direct sound came out four times too strong beside its tube's)
   },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
@@ -592,9 +603,18 @@ const malletLift = (t) => (t <= MALLET.lift0 ? 1 : t >= MALLET.lift1 ? 0 : 0.5 *
 function barTube(C, S, f1, sc, ab) {
   const a = C.tubeR, w = 2 * Math.PI * f1, ka = (w * a) / AIR.c, St = Math.PI * a * a;
   const Sc = C.b >= 2 * a ? St : 2 * ((C.b / 2) * Math.sqrt(a * a - (C.b * C.b) / 4) + a * a * Math.asin(C.b / (2 * a)));
-  const Q = 1 / ((ka * ka) / (Math.PI * (1 + ka * ka)) + (AIR.c * 3e-5) / (Math.PI * a * Math.sqrt(f1)) + 1 / C.tubeQx);
+  const Q = 1 / (((C.tubeEnd || 1) * (ka * ka)) / (Math.PI * (1 + ka * ka)) + (AIR.c * 3e-5) / (Math.PI * a * Math.sqrt(f1)) + 1 / C.tubeQx);
   const at = w / (2 * Q), Mrad = (AIR.rho * 0.61 * a) / St, Mtot = (AIR.rho * (AIR.c / (4 * f1))) / (2 * St);
   const phic = barAt(S.phi[0], 0.5) * sc, g = (C.gap * Sc * w * Mrad * Math.abs(phic)) / (2 * Math.sqrt(Mtot));
+  if (C.tubeFlat) {
+    // A tube tuned below its bar: bar and tube as two coupled rings, the tube's turning D rad/s slower. The pair's two rates are the roots of
+    // (s - ab)(s - at - iD) + g² = 0. The slow one is the bar's ring with the tube drawing on it; the tube's answer builds as
+    // (1 - exp(-dd·t)) / dd with dd = dr + i·di, twice the square root below: it swells, overshoots and settles, turning against the bar as it does.
+    const D = w * (1 - Math.pow(2, -C.tubeFlat / 1200)), hr = (at - ab) / 2, hi = D / 2;
+    const zr = hr * hr - hi * hi - g * g, zi = 2 * hr * hi, mag = Math.hypot(zr, zi);
+    const rr = Math.sqrt((mag + zr) / 2), ri = (zi < 0 ? -1 : 1) * Math.sqrt((mag - zr) / 2), as = (ab + at) / 2 - rr;
+    return { Q, at, g, as, af: as + 2 * rr, dr: 2 * rr, di: 2 * ri, Sc, Mrad, Mtot, phic };
+  }
   const half = (at - ab) / 2, disc = half * half - g * g, mean = (ab + at) / 2;
   const as = disc > 0 ? mean - Math.sqrt(disc) : mean, af = disc > 0 ? mean + Math.sqrt(disc) : mean;
   return { Q, at, g, as, af, Sc, Mrad, Mtot, phic };
@@ -610,6 +630,11 @@ function barRender(id, f1, hard, x, sr, opt) {
   const sc = 1 / Math.sqrt(C.rho * C.b * C.h * L);
   const w = new Float64Array(n), al = new Float64Array(n), wd = new Float64Array(n), ph = new Float64Array(n), D = new Float64Array(n);
   for (let i = 0; i < n; i++) { w[i] = w1 * Math.sqrt(S.lam[i] / S.lam[0]); al[i] = C.gammaB / 2 + (C.eta * w[i] * w[i]) / 2; }
+  if (C.radK) {
+    // a metal bar: above the fundamental the partials die by what they send into the air, which rises steeply with pitch and then levels off
+    for (let i = 0; i < n; i++) { const u = Math.pow(w[i] / (2 * Math.PI * C.radF), C.radP); al[i] += (C.radK * u) / (1 + u); }
+    al[0] = C.gamma1 / 2;
+  }
   const T = barTube(C, S, f1, sc, al[0]);
   al[0] = T.as;
   if (opt.lossless) al.fill(0);
@@ -618,7 +643,7 @@ function barRender(id, f1, hard, x, sr, opt) {
   for (let i = 0; i < n; i++) {
     wd[i] = Math.sqrt(w[i] * w[i] - al[i] * al[i]);
     ph[i] = barAt(S.phi[i], x) * sc;
-    const k = w[i] / AIR.c, kd = k * C.b;
+    const k = w[i] / AIR.c, kd = k * (C.dipole || C.b);
     let re = 0, im = 0;
     for (let j = 0; j <= BAR_GRID; j++) {
       const xs = (j / BAR_GRID - 0.5) * L - AIR.along, r = Math.sqrt(xs * xs + AIR.up * AIR.up), hw = (j === 0 || j === BAR_GRID ? 0.5 : 1) / BAR_GRID;
@@ -691,14 +716,24 @@ function barRender(id, f1, hard, x, sr, opt) {
     let zr = e0 * (p[0] * c0 + sv * s0), zi = e0 * (p[0] * s0 - sv * c0);
     const e = Math.exp(-al[0] / sr), cr = e * Math.cos(wd[0] / sr), ci = e * Math.sin(wd[0] / sr), ed = Math.exp(-dd / sr);
     let fall = Math.exp(-dd * (k0 / sr - tstar)), since = k0 / sr - tstar;
-    for (let k = k0; k < ntot; k++) {
+    if (T.di) {
+      // a tube off its bar's pitch: the same law with a rate that also turns, so the tube's answer is an arrow of its own against the bar's
+      const den = T.dr * T.dr + T.di * T.di, sr1 = ed * Math.cos(T.di / sr), si1 = -ed * Math.sin(T.di / sr);
+      let fr = fall * Math.cos(T.di * since), fi = -fall * Math.sin(T.di * since);
+      for (let k = k0; k < ntot; k++) {
+        const nr = 1 - fr, ni = -fi, rr = (nr * T.dr + ni * T.di) / den, ri = (ni * T.dr - nr * T.di) / den;
+        out[k] += Gt * (zr * rr - zi * ri);
+        const t0 = zr * cr - zi * ci; zi = zr * ci + zi * cr; zr = t0;
+        const f0 = fr * sr1 - fi * si1; fi = fr * si1 + fi * sr1; fr = f0;
+      }
+    } else for (let k = k0; k < ntot; k++) {
       out[k] += Gt * zr * (dd < 1e-9 ? since : (1 - fall) / dd);
       const t0 = zr * cr - zi * ci; zi = zr * ci + zi * cr; zr = t0;
       fall *= ed; since += 1 / sr;
     }
   }
-  // level: a short blow of jRef newton seconds at the usual spot would put the tube's swell at 0.2; a knock is held to 0.5
-  const tm = dd < 1e-9 ? 1 / T.as : Math.log(T.af / T.as) / dd, hmax = dd < 1e-9 ? tm * Math.exp(-1) : Math.exp(-T.as * tm) / T.af;
+  // level: a short blow of jRef newton seconds at the usual spot would put the tube's swell at 0.2 (for a tube off its bar's pitch: where the swell settles); a knock is held to 0.5
+  const tm = dd < 1e-9 ? 1 / T.as : Math.log(T.af / T.as) / dd, hmax = T.di ? 1 / Math.hypot(T.dr, T.di) : dd < 1e-9 ? tm * Math.exp(-1) : Math.exp(-T.as * tm) / T.af;
   let peak = 0;
   for (let k = 0; k < ntot; k++) { const v = Math.abs(out[k]); if (v > peak) peak = v; }
   let gain = 0.2 / (Math.abs(Gt * barAt(S.phi[0], SPOTS.off) * sc) * MALLET.jRef * hmax);
@@ -892,13 +927,13 @@ const PRESETS = {
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
-      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
-      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
-      V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.4, spot: 'center', decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.47, spot: 'center', decay: 2.4, send: 0.25 }),
       V({ drift: 20, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
     ],
     result: RES({ mute: false, level: -12, oct: 1, inst: 'vibraphone', tone: 0.53, spot: 'center', decay: 1.2, send: 0.35 }),
-    master: { level: -6, roomSize: 2.2, roomDamp: 0.45 },
+    master: { level: -4.5, roomSize: 2.2, roomDamp: 0.45 },
   },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {

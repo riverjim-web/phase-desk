@@ -26,11 +26,15 @@ What is checked, and the pass lines (fixed before running):
              uses all five about equally (each between 15 and 25 % of 5000 strokes) and never repeats one
              straight away. Through the engine, every note of a run equals the reference for the stroke the
              log says it was (residual below -60 dB), and at least three different strokes are heard.
- M5 vibes    The vibraphone is the same model with aluminium bars, so the same lines apply: a strike equals the
-             reference with the vibraphone's constants (residual below -60 dB, level within 0.1 %) and not the
-             marimba's; in a kept note the fundamental and the second partial die at the rates the loss law and
-             the tube give (within 2 %); through the engine the first note equals the reference and the damper
-             brings it to -60 dB in the set time (rate within 2 %).
+ M5 vibes    The vibraphone is the same bar model in aluminium with three laws of its own, fitted to recordings:
+             partials that die by a floor, a steep rise and a plateau; a tube tuned below its bar; a weaker direct
+             sound. The same lines apply: a strike equals the reference with the vibraphone's constants (residual
+             below -60 dB, level within 0.1 %) and not the marimba's, nor the same vibraphone with its tube on
+             pitch; every bar's partials sit on the lines measured from the recordings (0.1 cent); in a kept note
+             the fundamental, a second partial on the law's floor and a third on its plateau die at the rates the
+             law and the tube give (within 2 %); the reference's flat tube (its two rates and the way its answer
+             swells and turns) agrees with two coupled rings stepped through time (1 part in 100000); through
+             the engine the first note equals the reference and the damper brings it to -60 dB in the set time.
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
  Each part includes a wrong input that has to fail.
 """
@@ -322,8 +326,9 @@ with session() as page:
 
     # ---- M5: the vibraphone
     Cv = R.from_page(m, "vibraphone")
-    VIBE = dict(E=70e9, rho=2700, b=0.05, h=0.0127, gammaB=0.6, eta=5e-9, tubeR=0.025, gap=0.53, tubeQx=28)   # provisional: not yet compared with recordings
-    okv0 = check("M5 vibraphone constants", all(abs(Cv[k] / v - 1) < 1e-12 for k, v in VIBE.items()), "aluminium from the handbook; losses and tube provisional")
+    # aluminium from the handbook, bar size chosen; everything else fitted to the Iowa vibraphone recordings (calibration/vibes_fit.py)
+    VIBE = dict(E=70e9, rho=2700, b=0.05, h=0.0127, gammaB=2.9, eta=0, gamma1=0.76, radK=27.5, radF=2500, radP=6.4, tubeR=0.025, gap=0.28, tubeQx=190, tubeEnd=1.6, tubeFlat=36, dipole=0.0123)
+    okv0 = check("M5 vibraphone constants", all(Cv[k] == v for k, v in VIBE.items()), "aluminium from the handbook; losses, tube and direct sound as fitted")
     vshapes = {}
 
     def vshp(f1):
@@ -331,6 +336,48 @@ with session() as page:
         if key not in vshapes:
             vshapes[key] = R.shape(Cc)
         return vshapes[key]
+
+    # its bars' partials sit on its own measured lines
+    VTUNE = dict(second=[4.0, 79.75, 0.05], third=[10.0, 64.0, 0.1412], both=89)   # calibration/vibes.py and cuts.py on the Iowa recordings
+    okvt = check("M5 the measured tuning lines", m["BARS"]["vibraphone"]["tune"] == VTUNE and m["BARS"]["vibraphone"]["cutFrom"] == 48 and len(m["BARS"]["vibraphone"]["cuts"]) == 42, str(m["BARS"]["vibraphone"]["tune"]))
+
+    def vwant(key, midi):
+        top, knee, fall = VTUNE[key]; mm = min(89, max(48, midi))
+        return top if mm <= knee else top - fall * (mm - knee)
+
+    worst_v, worst_vs, vtable = 0.0, 0.0, []
+    for midi in range(44, 94):
+        f1 = 440 * 2 ** ((midi - 69) / 12)
+        lam = np.array(page.evaluate(JS_SHAPE, ["vibraphone", f1])["lam"])
+        r2, r3 = math.sqrt(lam[1] / lam[0]), math.sqrt(lam[2] / lam[0])
+        worst_v = max(worst_v, abs(cents(r2, vwant("second", midi))), abs(cents(r3, vwant("third", midi))))
+        worst_vs = max(worst_vs, max(abs(cents(math.sqrt(a), math.sqrt(b))) for a, b in zip(lam, vshp(f1)["lam"])))
+        vtable.append([midi, r2, r3])
+    okvc = check("M5 graduated cuts", worst_v <= 0.1 and worst_vs <= 0.001, f"50 bars: partials within {worst_v:.4f} cents of the measured lines, page against scipy {worst_vs:.1e} cents; F6 rings at 1 : {vtable[45][1]:.2f} : {vtable[45][2]:.2f}")
+    lam = np.array(page.evaluate(JS_SHAPE, ["vibraphone", 440 * 2 ** ((84 - 69) / 12)])["lam"])
+    badvc = abs(cents(math.sqrt(lam[1] / lam[0]), vwant("second", 85)))
+    okvd = check("M5 rejects the next bar's tuning", badvc > 0.1, f"C6 against C#6's line: {badvc:.1f} cents out")
+
+    # the flat tube: the reference's closed form against two coupled rings stepped through time.
+    # In the frame turning with the bar: A' = -ab A + i g B (bar), B' = -(at + i D) B + i g A (tube, D rad/s slower), from A = 1, B = 0.
+    from scipy.integrate import solve_ivp
+    f1 = 440 * 2 ** ((60 - 69) / 12); Sv = vshp(f1); Bv = R.bar(Cv, Sv, f1); Tv = R.tube(Cv, Sv, Bv, f1)
+    ab, at_, g = Bv["al"][0], Tv["at"], Tv["g"]; D = 2 * np.pi * f1 * (1 - 2 ** (-Cv["tubeFlat"] / 1200))
+
+    def rings(Dq):
+        sol = solve_ivp(lambda t, u: [-ab * u[0] + 1j * g * u[1], -(at_ + 1j * Dq) * u[1] + 1j * g * u[0]], [0, 0.6], [1 + 0j, 0j], method="DOP853", rtol=1e-12, atol=1e-14, dense_output=True)
+        tt = np.linspace(0.002, 0.6, 600); A, Bq = sol.sol(tt)
+        slow = (ab + at_ + 1j * D) / 2 - Tv["dd"] / 2; fast = slow + Tv["dd"]      # the pair's two roots, as the reference has them
+        tube = 1j * g * np.exp(-slow * tt) * R.a_rise(Tv, tt)                      # the tube's answer to a bar set ringing
+        bar_ = ((fast - ab) * np.exp(-slow * tt) - (slow - ab) * np.exp(-fast * tt)) / Tv["dd"]   # and the bar itself
+        return float(max(np.max(np.abs(Bq - tube)) / np.max(np.abs(Bq)), np.max(np.abs(A - bar_)))), float(np.max(np.abs(Bq)) / np.abs(Bq[-1]))
+
+    miss_t, over_t = rings(D)
+    slow_rate = float(((ab + at_ + 1j * D) / 2 - Tv["dd"] / 2).real)
+    okvr = check("M5 the flat tube against two coupled rings", miss_t <= 1e-5 and abs(slow_rate / Tv["a_s"] - 1) <= 1e-12 and over_t > 1.05,
+                 f"bar and tube within {miss_t:.1e} of the two roots' closed form; the bar dies at {Tv['a_s']:.5f} per second; the swell peaks {(over_t - 1) * 100:.0f} % above where it stands at 0.6 s")
+    miss_w, _ = rings(0.0)
+    okvw = check("M5 rejects a tube on pitch", miss_w > 1e-5, f"with the tube on the bar's pitch the answers differ by {miss_w:.2f}")
 
     worst6, rows6 = -999.0, []
     for midi, hard, spot in ((53, 0.4, "off"), (69, 0.6, "center"), (84, 0.8, "off")):
@@ -347,14 +394,27 @@ with session() as page:
             nn = min(len(ym), len(r["out"]))
             badv = resid_db(np.array(r["out"])[:nn], ym[:nn])
     okv1 = check("M5 rejects the marimba's bar", badv > -60, f"residual {badv:.1f} dB")
-    # the rates in a kept note
-    f1 = 440.0; Sv = vshp(f1); Bv = R.bar(Cv, Sv, f1); Tv = R.tube(Cv, Sv, Bv, f1)
-    d = np.array(page.evaluate("([midi, ti, spot, sr, hand]) => Array.from(window.PhaseDesk.mallet.barNote('vibraphone', midi, ti, spot, sr, hand).data)", [69, 9, "off", 48000, 0]))
-    f_a, al_a = partial(d, 48000, f1, 0.3, 3.0, 0.05)
+    # the same strike with the tube put on its bar's pitch is a different sound
+    f1 = 440.0; Sv = vshp(f1)
+    r = page.evaluate(JS_NOTE, [f1, 0.6, 0.4, 48000, False, "vibraphone"])
+    Con = dict(Cv); Con.pop("tubeFlat"); yo, _ = R.note(Con, Sv, f1, 0.6, 0.4, 48000)
+    bado = resid_db(np.array(r["out"]), yo)
+    okv1b = check("M5 rejects a tube on pitch (the strike)", bado > -60, f"residual {bado:.1f} dB")
+    # the rates in kept notes: the fundamental and a second partial on the law's floor (A3), a third partial on its plateau (C4)
+    f1 = 220.0; Sv = vshp(f1); Bv = R.bar(Cv, Sv, f1); Tv = R.tube(Cv, Sv, Bv, f1)
+    d = np.array(page.evaluate("([midi, ti, spot, sr, hand]) => Array.from(window.PhaseDesk.mallet.barNote('vibraphone', midi, ti, spot, sr, hand).data)", [57, 9, "off", 48000, 0]))
+    f_a, al_a = partial(d, 48000, f1, 0.5, 3.0, 0.05)
     f_b, al_b = partial(d, 48000, 4 * f1, 0.1, 2.5, 0.02)
-    okv2 = check("M5 ring of the fundamental and the 4x partial", abs(al_a / Tv["a_s"] - 1) <= 0.02 and abs(al_b / Bv["al"][1] - 1) <= 0.02 and abs(cents(f_a, f1)) <= 1 and abs(cents(f_b, 4 * f1)) <= 1,
-                 f"{al_a:.4f} and {al_b:.4f} per second; tube and law give {Tv['a_s']:.4f} and {Bv['al'][1]:.4f} (a ring of {6.908 / Tv['a_s']:.1f} s)")
+    f1c = 440 * 2 ** ((60 - 69) / 12); Bc = R.bar(Cv, vshp(f1c), f1c)
+    dc = np.array(page.evaluate("([midi, ti, spot, sr, hand]) => Array.from(window.PhaseDesk.mallet.barNote('vibraphone', midi, ti, spot, sr, hand).data)", [60, 9, "off", 48000, 0]))
+    f_c, al_c = partial(dc, 48000, 10 * f1c, 0.03, 0.3, 0.01)
+    okv2 = check("M5 ring of the fundamental and two partials", abs(al_a / Tv["a_s"] - 1) <= 0.02 and abs(al_b / Bv["al"][1] - 1) <= 0.02 and abs(al_c / Bc["al"][2] - 1) <= 0.02
+                 and abs(cents(f_a, f1)) <= 1 and abs(cents(f_b, 4 * f1)) <= 1 and abs(cents(f_c, 10 * f1c)) <= 1,
+                 f"{al_a:.4f}, {al_b:.4f} and {al_c:.3f} per second; tube and law give {Tv['a_s']:.4f}, {Bv['al'][1]:.4f} and {Bc['al'][2]:.3f} (a ring of {6.908 / Tv['a_s']:.1f} s)")
     okv3 = check("M5 rejects the bar without its tube", abs(al_a / Bv["al"][0] - 1) > 0.02, f"the bare bar's rate is {abs(al_a / Bv['al'][0] - 1) * 100:.0f} % out")
+    wood = Cv["gammaB"] / 2 + 440e-9 * (2 * np.pi * 10 * f1c) ** 2 / 2
+    okv3b = check("M5 rejects the wooden bar's loss law", abs(al_c / wood - 1) > 0.02, f"wood's law would give {wood:.1f} per second at {10 * f1c:.0f} Hz")
+    f1 = 440.0; Sv = vshp(f1); Bv = R.bar(Cv, Sv, f1); Tv = R.tube(Cv, Sv, Bv, f1)
     # through the engine
     pv = patch(root=69, v0={"inst": "vibraphone", "decay": 2.4}, v1={"on": False})
     info = run(page, "render", {"name": "ml", "patch": pv, "dur": 13, "sr": SR, "taps": "voices", "log": True})
@@ -373,8 +433,9 @@ with session() as page:
     want_d = math.log(1000) / 2.4
     tail = float(np.max(np.abs(x[int((t0 + 2.45) * SR):int((t0 + 5) * SR)])))
     okv5 = check("M5 the pedal sets the ring", abs(ald / want_d - 1) <= 0.02 and tail == 0, f"rate {ald:.3f} per second, want {want_d:.3f}; silent after 2.45 s: {tail == 0}")
-    out["M5"] = {"strikes": rows6, "worst_residual_db": worst6, "marimba_residual_db": badv, "rates": [al_a, al_b], "law": [Tv["a_s"], Bv["al"][1]], "engine_residual_db": res, "pedal_rate": ald,
-                 "pass": okv0 and all(q["pass"] for q in rows6) and okv1 and okv2 and okv3 and okv4 and okv5}
+    out["M5"] = {"strikes": rows6, "worst_residual_db": worst6, "marimba_residual_db": badv, "on_pitch_residual_db": bado, "rates": [al_a, al_b, al_c], "engine_residual_db": res, "pedal_rate": ald,
+                 "graduated_worst_cents": worst_v, "ratios_by_midi": vtable, "tube_vs_rings": miss_t, "tube_overshoot": over_t,
+                 "pass": okv0 and okvt and okvc and okvd and okvr and okvw and all(q["pass"] for q in rows6) and okv1 and okv1b and okv2 and okv3 and okv3b and okv4 and okv5}
 
 print("MALLET TEST:", "PASS" if allok else "FAIL")
 save("result_mallet", {"pass": allok, "parts": out})

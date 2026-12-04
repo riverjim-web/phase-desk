@@ -147,13 +147,13 @@ const PRESETS = {
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
-      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
-      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.4, spot: 'off', decay: 2.4, send: 0.25 }),
-      V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.4, spot: 'center', decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.47, spot: 'center', decay: 2.4, send: 0.25 }),
       V({ drift: 20, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
     ],
     result: RES({ mute: false, level: -12, oct: 1, inst: 'vibraphone', tone: 0.53, spot: 'center', decay: 1.2, send: 0.35 }),
-    master: { level: -6, roomSize: 2.2, roomDamp: 0.45 },
+    master: { level: -4.5, roomSize: 2.2, roomDamp: 0.45 },
   },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {
