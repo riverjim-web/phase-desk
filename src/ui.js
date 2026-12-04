@@ -153,8 +153,8 @@ function refreshStrips() {
 const dparam = (p, extra) => Object.assign({ get: () => objOf(sel)[p], set: (v) => setParam(pathOf(sel, p), v) }, extra);
 bindFader($('drift'), dparam('drift', { toPos: DRIFT.toPos, fromPos: DRIFT.fromPos, text: DRIFT.text, def: () => (sel === '0' ? 0 : 20), out: $('driftOut'), kstep: 0.03 }));
 // on a mallet voice the Tone knob picks the mallets, soft yarn to hard, and Decay is a damper
-const MALLET_DEF = 8 / TONE_MAX;
-const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isBar(objOf(sel))) return (t < 5 ? 'soft ' : t < 11 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
+const MALLET_DEF = 5 / TONE_MAX;   // where the recorded concert mallets sit
+const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isBar(objOf(sel))) return (t < 3 ? 'soft ' : t < 8 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
 bindFader($('tone'), dparam('tone', Object.assign(lin(0, 1, 1 / TONE_MAX), { text: toneText, def: () => (isBar(objOf(sel)) ? MALLET_DEF : 0), out: $('toneOut'), kstep: 1 / TONE_MAX })));
 bindFader($('decay'), dparam('decay', Object.assign(log(0.08, 3, 2), { text: (v) => v.toFixed(2) + ' s', def: () => 0.85, out: $('decayOut'), kstep: 0.03 })));
 bindFader($('pan'), dparam('pan', Object.assign(lin(-1, 1, 0.05), { text: (v) => { const n = Math.round(Math.abs(v) * 100); return n < 3 ? 'center' : (v < 0 ? 'L ' : 'R ') + n; }, def: () => 0, out: $('panOut'), kstep: 0.025 })));

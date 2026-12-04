@@ -29,7 +29,8 @@ from scipy.optimize import brentq
 from common import session, run, load, save, db
 import mallet_ref as R
 
-CITED = dict(E=9.29e9, rho=782, b=0.04, h=0.02, gammaB=8, kHard=4.2e8, mHard=0.012)   # McAdams, Chaigne, Roussarie 2004
+CITED = dict(E=9.29e9, rho=782, b=0.04, h=0.02, kHard=4.2e8, mHard=0.012)   # McAdams, Chaigne, Roussarie 2004 (gammaB was 8 there; it is fitted to recordings now)
+FITTED = dict(gammaB=5.9, eta=440e-9, gap=0.53, tubeQx=28)                     # calibration/fit1.py on the Iowa recordings
 SR = 44100
 out, allok = {}, True
 
@@ -78,8 +79,8 @@ with session() as page:
     S = R.shape(C)
 
     # the cited constants are the published ones
-    ok = all(abs(C[k] / v - 1) < 1e-12 for k, v in CITED.items())
-    out["cited"] = check("cited constants", ok, "wood, losses and the hard mallet as published")
+    ok = all(abs(C[k] / v - 1) < 1e-12 for k, v in list(CITED.items()) + list(FITTED.items()))
+    out["cited"] = check("cited and fitted constants", ok, "wood and the hard mallet as published; losses and tube as fitted")
 
     # ---- M1: the bar
     roots = [brentq(lambda x: math.cos(x) * math.cosh(x) - 1, a, b) for a, b in ((4, 5), (7, 8.5), (10.5, 11.5), (13.5, 14.5))]
@@ -172,7 +173,7 @@ with session() as page:
         late.append(first / SR * 1000)
     ok_b = check("M3 onsets", all(0 <= v <= 1 for v in late), f"{len(late)} notes, first sound {min(late):.3f} to {max(late):.3f} ms after the schedule")
     t0 = ev[0][1]
-    meas = [partial(x, SR, F0, t0 + 0.15, t0 + 0.7, 0.03), partial(x, SR, 4 * F0, t0 + 0.03, t0 + 0.25, 0.01), partial(x, SR, 10 * F0, t0 + 0.015, t0 + 0.07, 0.004)]
+    meas = [partial(x, SR, F0, t0 + 0.15, t0 + 0.7, 0.03), partial(x, SR, 4 * F0, t0 + 0.03, t0 + 0.25, 0.01), partial(x, SR, 10 * F0, t0 + 0.012, t0 + 0.04, 0.004)]   # read early: with the fitted losses this partial is 60 dB down after 65 ms
     pc = [cents(meas[i][0], F0 * (1, 4, 10)[i]) for i in range(3)]
     dc = [meas[i][1] / law[i] - 1 for i in range(3)]
     ok_c = check("M3 partials 1, 4, 10", max(abs(v) for v in pc) <= 1, f"off by {pc[0]:+.3f}, {pc[1]:+.3f}, {pc[2]:+.3f} cents")

@@ -1,24 +1,24 @@
 /* ───────── mallets: a wooden bar, a mallet and a tube, modelled; each strike is worked out once and kept like a recording ───────── */
 
 // Nothing here is sampled. The bar is an Euler-Bernoulli beam, free at both ends, with an arch cut underneath; the
-// mallet is a mass on a Hertz spring; the tube is a quarter-wave pipe under the middle of the bar. Bar, losses and
-// mallet follow the xylophone model of Chaigne and Doutaut (JASA 101, 1997), with the constants printed in McAdams,
-// Chaigne and Roussarie (JASA 115, 2004, Table II and Sec. VI). "cited" below means taken from there; "chosen" means
-// a judgement nobody has checked against a recording yet (CLAUDE.md lists them).
+// mallet is a mass on a Hertz spring; the tube is a quarter-wave pipe under the middle of the bar. Bar, loss law and
+// hard mallet follow the xylophone model of Chaigne and Doutaut (JASA 101, 1997), with the constants printed in McAdams,
+// Chaigne and Roussarie (JASA 115, 2004, Table II and Sec. VI): "cited" below. "fitted" means fitted on 2026-12-04 to
+// 144 recorded notes of a real marimba (University of Iowa Musical Instrument Samples; see calibration/). "chosen" means
+// a judgement (CLAUDE.md lists them).
 const BARS = {
   marimba: {
     name: 'Marimba',
     E: 9.29e9, rho: 782, b: 0.04, h: 0.02, // wood: Young's modulus N/m², density kg/m³; bar width and uncut thickness m (cited)
-    gammaB: 8, // a partial dies at gammaB/2 + eta·ω²/2 per second (law and gammaB cited)
-    eta: 200e-9, // s; the wood end of the cited range of 0.1 to 200 ns (chosen within it)
+    gammaB: 5.9, eta: 440e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (law cited; both numbers fitted: the cited 8 and at most 200 ns rang too short low down and too long high up)
     depth: 0.6, width: 0.524098, power: 3.173226, // the arch: solved on this grid so the partials are 1 : 4 : 10
     tubeR: 0.02, // m (chosen: as wide as the bar)
-    gap: 1, // share of the air the bar moves over the mouth that goes into the tube (chosen: all of it)
-    tubeQx: 30, // extra loss of a mouth with a bar hanging over it, as a Q beside the wall and radiation losses (chosen)
+    gap: 0.53, // share of the air the bar moves over the mouth that goes into the tube (fitted)
+    tubeQx: 28, // extra loss of a mouth with a bar hanging over it, as a Q beside the wall and radiation losses (fitted)
   },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
-// stays on a bar for about 4 ms. The mallet arrives at v0, and is lifted (its force faded) between lift0 and lift1.
+// stays on a bar for about 4 ms. The recorded yarn, cord and rubber mallets all sit near heads 4 and 5 of the 16. The mallet arrives at v0, and is lifted (its force faded) between lift0 and lift1.
 const MALLET = { kSoft: 3e5, kHard: 4.2e8, mSoft: 0.03, mHard: 0.012, v0: 1.5, lift0: 0.008, lift1: 0.01, jRef: 0.06 };
 const AIR = { c: 343, rho: 1.2, along: 0.25, up: 0.6 }; // the ear: 25 cm along the bar from its middle, 60 cm up
 const SPOTS = { center: 0.5, off: 0.4, node: -1, edge: 0.04 }; // where the mallet lands, as a fraction of the length; -1 is the first mode's node

@@ -141,7 +141,7 @@ const PRESETS = {
       V({ drift: 16, pan: 0.1, level: -3, inst: 'marimba', tone: 0.6, spot: 'center', decay: 2, send: 0.3 }),
     ],
     result: RES({ mute: false, level: -9, oct: 1, inst: 'marimba', tone: 0.8, spot: 'center', decay: 2, send: 0.35 }),
-    master: { level: 0, roomSize: 1.8, roomDamp: 0.5 },
+    master: { level: -1, roomSize: 1.8, roomDamp: 0.5 },
   },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {

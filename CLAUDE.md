@@ -18,6 +18,7 @@ src/mallet.js     the marimba: bar, mallet and tube, modelled; renders each stri
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
+calibration/      the marimba against recordings: measuring and fitting scripts, and the measurements
 tests/            offline audio tests and a touch test (see below)
 ```
 
@@ -96,8 +97,9 @@ cap. On a marimba channel Tone is the mallet (16 heads, soft yarn at about 4 ms 
 cited hard mallet at 0.17 ms), Strike is replaced by Strike at (`spot`), and Decay is a damper: an
 exponential gain that brings the note to -60 dB in that time if the bar would ring longer.
 Constants marked "cited" in `mallet.js` are from McAdams, Chaigne and Roussarie, JASA 115 (2004),
-who print the Chaigne and Doutaut (1997) xylophone model's values; the test pins them. Constants
-marked "chosen" are listed under "Not yet verified". The tube's formulas (wall loss of
+who print the Chaigne and Doutaut (1997) xylophone model's values. Those marked "fitted" were
+fitted to recordings of a real marimba (see "Not yet verified"). The test pins both sets. Those
+marked "chosen" are judgement. The tube's formulas (wall loss of
 `3e-5 * sqrt(f) / radius` per metre, end correction of 0.61 radius, radiation loss from the open
 end) were written from memory of the textbooks and not looked up.
 
@@ -109,7 +111,7 @@ bagpipe project, Ùrlar, whose `MODEL.md` separates the two):
   the hardest, at A4) and with it the brightness; a soft mallet on a short bar taking the note
   back out as it leaves, so the bar hardly speaks; a blow at the center giving no 4x partial and a
   blow at the node giving no fundamental; low notes swelling more slowly than high ones; the tube
-  shortening the ring (A4: 1.45 s for the bar alone, 1.03 s over its tube).
+  shortening the ring (A4: 1.5 s for the bar alone, 1.3 s over its tube).
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -183,28 +185,46 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **By ear.** The presets other than Classic were balanced by measured loudness (within about
   1 dB RMS) and musical reasoning only. Two Machines, the tape shimmer and the varispeed feel are
   untested by a listener.
-- **The marimba by ear.** Built 2026-12-04 and proven only against its own equations: the tests show
-  the page solves the model correctly, not that the model sounds like a marimba. Nobody has heard
-  it, and it has not been compared with a recording. The numbers that were judgement, in the order
-  to try if it sounds wrong:
-  1. `tubeQx: 30`, an extra loss for the tube's mouth. Without it the tube's Q is 60 to 90 and the
-     note takes 50 to 190 ms to swell, which seemed too slow; with it, 15 ms at A4 and 50 ms at C3.
-  2. The soft end of the mallets (`kSoft`, `mSoft`), the blow speed `v0`, and Hertz contact with no
-     loss in the felt. A real yarn mallet gives a less symmetric blow, so the dips in brightness
-     from one note to the next (where a partial falls in a gap of the blow's spectrum) are
-     probably deeper here than in life.
-  3. `eta: 200e-9`, the wood end of the published range, not a measurement of rosewood.
-  4. How the bar's own sound reaches the ear (`AIR.along`, `AIR.up`, a dipole factor for the bar's
-     width, each partial's phase rounded to with or against). Hard mallets on low bars come out
-     very bright; that may be right or may be this.
-  5. `gap: 1` and `tubeR`: all the air the bar moves over the mouth enters the tube.
-  Known limits: bending only (no twisting modes); thin-beam theory, which puts the partials above
-  the third too high; one fixed mallet per channel, so low notes are brighter than high ones and a
-  soft mallet on a high bar gives almost no note (true of real marimbas, but it can look like a
-  bug); bars graduated in length only. The first note of each new pitch is worked out when it is
-  first needed (2 to 10 ms in Chrome here; unmeasured on a phone). Checking it against recordings
-  is the next step for realism: the University of Iowa instrument samples have single marimba
-  notes with several mallets. That means downloading files, so ask the owner first.
+- **The marimba.** Built 2026-12-04. The owner played it the same day and liked it. It was then
+  compared with recordings: 144 single notes of a real marimba, C3 to B6, with yarn, cord and
+  rubber mallets (University of Iowa Musical Instrument Samples; the owner approved the download).
+  `calibration/` holds the measuring and fitting scripts and the measurements
+  (`iowa_marimba.json`); the recordings themselves (281 MB) are not in the repo.
+  What the recordings settled, and what was fitted to them (`fit1.py`):
+  - The slow swell of the fundamental is real: 154 ms to its peak at C3, 45 ms at A4, a few ms at
+    the top. The model gives 108, 40 and 12.
+  - Upper partials die about twice as fast as the published constants gave. `eta` went from 200
+    to 440 ns, `gammaB` from 8 to 5.9; the law now matches the measured decay of the 4x and 10x
+    partials from 500 Hz to 4 kHz within about 20 %.
+  - `gap` 0.53 and `tubeQx` 28 fit the fundamental's ring time and swell together. Ring time
+    (T60) real against model: C3 2.9 s / 2.2 s, A3 1.9 / 2.0, A4 0.9 / 1.3, A5 0.5 / 0.6, A6 0.2 / 0.2.
+  - Brightness (`fit2.py`): all three recorded mallets sit at heads 4 to 5 of the 16, so the
+    upper half of the Mallet knob is harder than a concert mallet. With head 5 the model follows
+    the recorded level of the 4x and 10x partials within about 5 dB from C3 to C5, including the
+    steep loss of brightness going up. Rosewood uses head 9, brighter than life; the owner liked
+    it so it was left.
+  Where the model still differs from the recordings:
+  1. The knock (everything above 12 times the pitch) is about 8 dB too loud from C3 to A4.
+  2. Above A5 the model's 4x partial is 15 to 25 dB too strong at some pitches: a pure Hertz blow
+     has side lobes in its spectrum that a real felt or yarn head, which loses energy as it is
+     squeezed, does not. A lossy mallet (Hunt-Crossley) is the fix to try for both 1 and 2.
+  3. The lowest notes ring too short and swell too fast (real low tubes are wider; here every
+     tube has the same radius), and above A5 the real fundamental arrives faster than the model's.
+  4. The real instrument tunes the 4x partial only up to about C5 and is 14 cents sharp of A 440.
+  Still judgement: the soft end of the mallets, blow speed, the ear's position and the dipole
+  factor. Known limits: bending only (no twisting modes); thin-beam theory; one fixed mallet per
+  channel, so a soft mallet on a high bar gives almost no note (the recordings show the same
+  trend); bars graduated in length only. The first note of each new pitch is worked out when
+  first needed (2 to 10 ms in Chrome here; unmeasured on a phone).
+- **Coupling, asked about on 2026-12-04** (on a guitar model most of the life came from coupling
+  between parts). Here the bar and its tube are coupled both ways: the tube shortens the bar's
+  ring. Not modelled: a mallet landing on a bar that is still moving (notes add up as recordings,
+  which is exact except for the blow itself; by estimate the blow would vary by about 10 % when a
+  low bar is struck again within 0.2 s, and by under 1 % in Rosewood, where a bar rests 0.7 s or
+  more); the tubes of other bars answering a partial (the tube two octaves up sits on the 4x
+  partial); the frame. Each channel is its own instrument, so nothing couples two voices but
+  the room. Small differences from stroke to stroke (speed, spot) would add more life than any of
+  these and are not modelled either: every stroke of a note is identical.
 - **Breathe by ear.** Built 2026-12-03 and proven only by measurement. The depth range (to 50%),
   the 2-note width and the 1.5 s smoothing were chosen by reasoning; nobody has heard them yet.
 - **The chart on a phone.** Built 2026-12-03. The owner ran the first version (long view only) in
@@ -245,6 +265,8 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 
 ## Ideas discussed, not built
 
+- **A mallet that loses energy** (Hunt-Crossley contact) and **small stroke-to-stroke differences**:
+  the two changes the recordings and the coupling question point to for the marimba.
 - **Vibraphone** (next): aluminium bars, the same 1 : 4 : 10 cut, long ring, and a motor turning
   discs in the tubes. The motor is one shaft, so its tremolo should be shared by every bar: render
   the bar and the tube as separate recordings and move the tube's level live. Metal needs its own
