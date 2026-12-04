@@ -38,6 +38,9 @@ with sync_playwright() as p:
             page.wait_for_timeout(2500)
             page.click("#name-1")
             page.wait_for_timeout(300)
+        if "rosewood" in name:
+            page.click("label:has(#preset-rosewood)")
+            page.wait_for_timeout(2500)
         if "step" in name:
             page.click("#stepNext")
             page.click("#stepNext")

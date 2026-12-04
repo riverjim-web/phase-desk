@@ -152,7 +152,10 @@ function refreshStrips() {
 /* channel module: the selected strip's knobs */
 const dparam = (p, extra) => Object.assign({ get: () => objOf(sel)[p], set: (v) => setParam(pathOf(sel, p), v) }, extra);
 bindFader($('drift'), dparam('drift', { toPos: DRIFT.toPos, fromPos: DRIFT.fromPos, text: DRIFT.text, def: () => (sel === '0' ? 0 : 20), out: $('driftOut'), kstep: 0.03 }));
-bindFader($('tone'), dparam('tone', Object.assign(lin(0, 1, 1 / TONE_MAX), { text: (v) => { const t = Math.round(v * TONE_MAX); return t ? String(t) : 'pure'; }, def: () => 0, out: $('toneOut'), kstep: 1 / TONE_MAX })));
+// on a mallet voice the Tone knob picks the mallets, soft yarn to hard, and Decay is a damper
+const MALLET_DEF = 8 / TONE_MAX;
+const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isBar(objOf(sel))) return (t < 5 ? 'soft ' : t < 11 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
+bindFader($('tone'), dparam('tone', Object.assign(lin(0, 1, 1 / TONE_MAX), { text: toneText, def: () => (isBar(objOf(sel)) ? MALLET_DEF : 0), out: $('toneOut'), kstep: 1 / TONE_MAX })));
 bindFader($('decay'), dparam('decay', Object.assign(log(0.08, 3, 2), { text: (v) => v.toFixed(2) + ' s', def: () => 0.85, out: $('decayOut'), kstep: 0.03 })));
 bindFader($('pan'), dparam('pan', Object.assign(lin(-1, 1, 0.05), { text: (v) => { const n = Math.round(Math.abs(v) * 100); return n < 3 ? 'center' : (v < 0 ? 'L ' : 'R ') + n; }, def: () => 0, out: $('panOut'), kstep: 0.025 })));
 bindFader($('send'), dparam('send', Object.assign(lin(0, 1, 0.01), { text: (v) => String(Math.round(v * 100)), def: () => 0, out: $('sendOut'), kstep: 0.05 })));
@@ -163,6 +166,18 @@ bindFader($('speed'), { get: () => patch.varispeed || 0, set: (v) => setParam('v
 bindFader($('breathe'), { get: () => patch.breathe || 0, set: (v) => setParam('breathe', v), ...lin(0, BREATH_MAX, 0.01), text: (v) => (v < 0.005 ? 'off' : '−' + Math.round(v * 100) + '%'), def: () => 0, out: $('breatheOut'), kstep: 0.04 });
 
 for (const el of document.querySelectorAll('input[name=strike]')) el.addEventListener('change', () => setParam(pathOf(sel, 'strike'), el.value));
+for (const el of document.querySelectorAll('input[name=spot]')) el.addEventListener('change', () => setParam(pathOf(sel, 'spot'), el.value));
+// the knob means something else on each sound, so each keeps its own setting while the other plays
+const toneKept = {};
+for (const el of document.querySelectorAll('input[name=inst]')) el.addEventListener('change', () => {
+  const o = objOf(sel), was = o.inst || 'tone';
+  if (was === el.value) return;
+  toneKept[sel + was] = o.tone;
+  setParam(pathOf(sel, 'inst'), el.value);
+  warmBars(patch);
+  setParam(pathOf(sel, 'tone'), toneKept[sel + el.value] != null ? toneKept[sel + el.value] : el.value === 'tone' ? 0 : MALLET_DEF);
+  showDrawer();
+});
 for (const el of document.querySelectorAll('input[name=pick]')) el.addEventListener('change', () => setParam('result.pick', el.value));
 const octStep = (d) => { const v = clamp(objOf(sel).oct + d, -2, 2); setParam(pathOf(sel, 'oct'), v); $('octOut').textContent = (v > 0 ? '+' : '') + v; };
 $('octDown').addEventListener('click', () => octStep(-1));
@@ -180,7 +195,12 @@ function showDrawer() {
   $('dname').textContent = sel === 'm' ? 'Output' : sel === 'r' ? 'Resulting pattern' : 'Voice ' + (+sel + 1);
   $('remove').hidden = !(kind === 'v' && sel !== '0');
   if (kind !== 'm') {
-    const s = $('strike-' + o.strike); if (s) s.checked = true;
+    const bar = isBar(o), s = $('strike-' + o.strike), sp = $('spot-' + (o.spot || 'off')), ins = $('inst-' + (o.inst || 'tone'));
+    for (const row of $('drawer').querySelectorAll('[data-inst]')) row.hidden = row.hidden || (row.dataset.inst === 'bar') !== bar;
+    $('lg-tone').textContent = bar ? 'Mallet' : 'Tone';
+    if (s) s.checked = true;
+    if (sp) sp.checked = true;
+    if (ins) ins.checked = true;
     $('octOut').textContent = (o.oct > 0 ? '+' : '') + o.oct;
   }
   if (kind === 'r') $('pick-' + o.pick).checked = true;
@@ -224,10 +244,12 @@ function syncAll() {
   $('key').value = String(patch.root); $('scale').value = patch.scale;
   $('mode-' + patch.mode).checked = true;
   tapeLamp(); refreshStrips(); showDrawer(); stepLabel();
+  warmBars(patch);
 }
 for (const el of document.querySelectorAll('input[name=preset]')) el.addEventListener('change', () => {
   assign(patch, PRESETS[el.value]);
   for (const k in hist) hist[k].length = 0;
+  for (const k in toneKept) delete toneKept[k];
   if (eng) eng.reload(ctx.currentTime);
   sel = '0'; selStep = -1; predAt = 0; syncAll();
 });
@@ -508,15 +530,15 @@ function chartInfo(plan) {
   if (P.breathe > 0.005) line.push('breathe −' + Math.round(P.breathe * 100) + '%');
   if (sp) line.push('varispeed ' + SPEED.text(sp));
   if (P.tape) line.push('tape on');
-  const legend = { r: 'result', room: 'room' }, seen = {};
+  const legend = { r: 'result' + (isBar(P.result) ? ', ' + BARS[P.result.inst].name.toLowerCase() : ''), room: 'room' }, seen = {};
   for (const k of plan.chans) {
     if (k === 'r' || k === 'room') continue;
     const v = P.voices[+k];
-    legend[k] = LABEL[k] + ', ' + (v.drift ? 'gains a note every ' + v.drift + ' s' : 'steady');
+    legend[k] = LABEL[k] + (isBar(v) ? ', ' + BARS[v.inst].name.toLowerCase() : '') + ', ' + (v.drift ? 'gains a note every ' + v.drift + ' s' : 'steady');
     for (const d of P.pattern) if (d != null) seen[degToMidi(P, d) + 12 * v.oct] = 1;
   }
   const pitches = Object.keys(seen).map(Number).sort((a, b) => a - b).map((m) => { const f = 440 * Math.pow(2, (m - 69) / 12) * speedOf(P); return { f, name: sp ? Math.round(f) + ' Hz' : midiName(m) }; });
-  return { title, line: line.join(' · '), legend, pitches };
+  return { title, line: line.join(' · '), legend, pitches, bars: plan.chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k])) };
 }
 async function drawSpectrogram() {
   if (chartBusy) return;

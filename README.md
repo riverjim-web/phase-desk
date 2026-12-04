@@ -22,6 +22,11 @@ The whole cycle, out and back to unison at 2:40:
 
 ![Classic, long view: unison, apart, and unison again](charts/classic-long.png)
 
+Two marimbas (the Rosewood preset), close up. Each note is a wedge: the bar's own pitch swelling in
+as its tube answers, and a shorter wedge two octaves above it, the bar's second partial:
+
+![Rosewood, close-up: two modelled marimbas sliding apart](charts/rosewood-close.png)
+
 ## Playing it
 
 - **The reel is the score.** Each cream mark on the tape is one step, and its distance from the hub
@@ -39,12 +44,17 @@ The whole cycle, out and back to unison at 2:40:
   detail; Long view runs until the voices meet again. Save the picture to show the piece to
   someone who cannot listen to it.
 - **Result** is a resulting-pattern channel: it doubles notes where voices coincide.
+- **Sound** switches a channel between the plain tone and a **marimba**. The marimba is modelled, not
+  sampled: a rosewood bar with an arch cut underneath (which is what tunes its partials to 1, 4 and
+  10 times the note), a mallet on a spring, and a tube under the bar. Mallet picks soft yarn to hard
+  heads, Strike at picks where the mallet lands, and Decay becomes a damper. Rosewood is a preset
+  for two marimbas.
 
 ## Building and testing
 
 ```
 python3 build.py              # src/ -> index.html
-python3 tests/run_all.py      # offline audio tests and a touch test, about 5 minutes
+python3 tests/run_all.py      # offline audio tests and a touch test, about 8 minutes
 ```
 
 `CLAUDE.md` describes the architecture, the test criteria and what has not been verified yet.

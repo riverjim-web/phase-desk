@@ -82,8 +82,8 @@ function breathTo(b, s, target, amt) {
   return b.t;
 }
 
-const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, tone: 0, strike: 'soft', decay: 0.85, send: 0, mute: false, solo: false }, o);
-const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, tone: 0, strike: 'bell', decay: 0.7, send: 0.35 }, o);
+const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', decay: 0.85, send: 0, mute: false, solo: false }, o);
+const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', decay: 0.7, send: 0.35 }, o);
 
 const PRESETS = {
   // Phase, as c03 wrote it: eight notes of D major pentatonic, one steady voice, one gaining a note every 20 s.
@@ -131,6 +131,18 @@ const PRESETS = {
     result: RES({ mute: false, level: -7, decay: 0.5, send: 0.4 }),
     master: { level: 2, roomSize: 1.2, roomDamp: 0.6 },
   },
+  // two marimbas and a third player on the resulting pattern: wooden bars over tubes, struck and left to ring
+  rosewood: {
+    tempo: 168, root: 65, scale: 'majPent', pattern: [0, 2, 4, 1, 3, 5, 2, 4, 6, 3, 5, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.4, level: 0, inst: 'marimba', tone: 0.6, spot: 'off', decay: 2, send: 0.3 }),
+      V({ on: true, drift: 24, pan: 0.4, level: 0, inst: 'marimba', tone: 0.6, spot: 'off', decay: 2, send: 0.3 }),
+      V({ drift: 36, pan: -0.1, level: -3, inst: 'marimba', tone: 0.6, spot: 'off', decay: 2, send: 0.3 }),
+      V({ drift: 16, pan: 0.1, level: -3, inst: 'marimba', tone: 0.6, spot: 'center', decay: 2, send: 0.3 }),
+    ],
+    result: RES({ mute: false, level: -9, oct: 1, inst: 'marimba', tone: 0.8, spot: 'center', decay: 2, send: 0.35 }),
+    master: { level: 0, roomSize: 1.8, roomDamp: 0.5 },
+  },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {
     tempo: 132, root: 62, scale: 'majPent', pattern: [0, 2, 4, 3, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: -3, tape: true, breathe: 0,
@@ -161,7 +173,7 @@ function mutate(P, path, val) {
   P[p[0]] = val;
   return { g: 'g', k: p[0] };
 }
-function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; }
+function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; } }
 // tape speed as a ratio: varispeed is kept in semitones, so 0 is exactly 1
 const speedOf = (P) => Math.pow(2, (P.varispeed || 0) / 12);
 const noteLen = (P) => 30 / (P.tempo * speedOf(P));
@@ -202,7 +214,7 @@ function createEngine(ctx, dest, opt) {
   function engage() {
     if (S.speedOn || !cs) return;
     S.speedOn = true;
-    for (const r of live) { if (r.stolen) continue; cs.connect(r.o1.detune); if (r.o2) cs.connect(r.o2.detune); }
+    for (const r of live) { if (r.stolen) continue; if (r.o1.detune) cs.connect(r.o1.detune); if (r.o2) cs.connect(r.o2.detune); }
   }
   function speedSync(t) {
     if (!cs) return;
@@ -308,7 +320,46 @@ function createEngine(ctx, dest, opt) {
     S.stolen++;
     return true;
   }
+  // A mallet voice plays a recording of a modelled strike (mallet.js). Tape speed and drift bend it as they would a tape,
+  // and Decay is a damper: it can shorten the bar's own ring to that many seconds, never lengthen it.
+  const tapes = new Map();
+  function strikeBar(s, t, midi, tv, cents) {
+    const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
+    if (!(f > 16 && f < 9000)) return;
+    const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), rec = barNote(tv.inst, midi, ti, tv.spot || 'off', ctx.sampleRate);
+    let buf = tapes.get(rec.key);
+    if (!buf) {
+      buf = ctx.createBuffer(1, rec.data.length, ctx.sampleRate);
+      buf.getChannelData(0).set(rec.data);
+      tapes.set(rec.key, buf);
+      if (tapes.size > BAR_KEEP) tapes.delete(tapes.keys().next().value);
+    }
+    let n = oscAt(t);
+    while (n + 1 > CAP) { if (!steal(t)) break; n = oscAt(t); }
+    const out = ctx.createGain(), src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buf;
+    let rate = cs ? 1 : v;
+    if (cents) { if (src.detune) src.detune.value = cents; else rate *= Math.pow(2, cents / 1200); }
+    if (rate !== 1) src.playbackRate.value = rate;
+    if (S.speedOn && src.detune) cs.connect(src.detune);
+    const extra = Math.log(1000) / tv.decay - rec.as;
+    let end = t + rec.dur / v + 0.01;
+    if (extra > 0) {
+      const T = tv.decay / v;
+      g.gain.setValueAtTime(1, t);
+      g.gain.exponentialRampToValueAtTime(Math.exp(-extra * tv.decay), t + T);
+      g.gain.linearRampToValueAtTime(0, t + T + 0.006);
+      end = Math.min(end, t + T + 0.01);
+    }
+    src.connect(g); g.connect(out); out.connect(s.input);
+    src.start(t); src.stop(end);
+    const note = { t, endB: end, endS: t, out, o1: src, o2: null };
+    live.push(note);
+    src.onended = () => { try { out.disconnect(); } catch (e) { /* already gone */ } const ix = live.indexOf(note); if (ix >= 0) live.splice(ix, 1); };
+    if (n + 1 > S.maxOsc) S.maxOsc = n + 1;
+  }
   function play(s, t, midi, tv, cents) {
+    if (isBar(tv)) { strikeBar(s, t, midi, tv, cents); return; }
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
     const sk = STRIKES[tv.strike] || STRIKES.none;
@@ -441,10 +492,11 @@ function createEngine(ctx, dest, opt) {
     const t = when == null ? ctx.currentTime : when, m = mutate(P, path, val);
     if (m.g === 'v') {
       if (m.k === 'on' && val && !m.was) join(m.i);
+      if (m.k === 'inst') warmBars(P);
       if (m.k === 'drift') { const r = R[m.i]; r.target = Math.floor(r.lead + 1e-9) + 1; r.holdLeft = 0; }
       if (m.k === 'on' || m.k === 'mute' || m.k === 'solo' || m.k === 'level' || m.k === 'pan' || m.k === 'send') refresh(t);
       if (m.k === 'send' || m.k === 'on') room(t);
-    } else if (m.g === 'r') { refresh(t); if (m.k === 'send') room(t); }
+    } else if (m.g === 'r') { refresh(t); if (m.k === 'send') room(t); if (m.k === 'inst') warmBars(P); }
     else if (m.g === 'm') { if (m.k === 'level') refresh(t); else room(t); }
     else if (m.g === 'g' && m.k === 'mode') {
       for (const r of R) { r.target = Math.floor(r.lead + 1e-9) + 1; r.holdLeft = 0; }
@@ -452,7 +504,7 @@ function createEngine(ctx, dest, opt) {
     S.rev++;
   }
   // the whole patch was replaced in place (a preset): bring the audio side in line and start from unison
-  function reload(now) { refresh(now); room(now); speedSync(now); if (S.started) realign(now, true); S.rev++; }
+  function reload(now) { warmBars(P); refresh(now); room(now); speedSync(now); if (S.started) realign(now, true); S.rev++; }
 
   // Forecast the next moment every sounding voice is aligned, by running the scheduler's own arithmetic forward.
   function predictUnison(limit) {
@@ -515,11 +567,13 @@ function createEngine(ctx, dest, opt) {
 
   refresh(0, true);
   if (roomWanted()) roomBuild(0);
+  warmBars(P);
 
   return { P, R, S, B, stretch: () => (B.on ? B.m : 1), strips, nodes: { mix, pre, comp, trim, out: clip, outMeter, roomOut }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
     start(now) { realign(now, true); } };
 }
 
-window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen };
+window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, barShape, barRender, barNote, malletOf, spotOf, isBar } };
 if (!document.getElementById('ring')) return;
 

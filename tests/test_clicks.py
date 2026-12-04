@@ -2,7 +2,8 @@
 end to end, while a preset plays. A click is broadband, so the measure is the peak of the output above 10 kHz.
 Pass (fixed before building): that peak stays within 6 dB of the same patch played with the control held still
 at its extremes and default, or under -60 dBFS, whichever is higher.
-Also run: a burst of every switch-type action, and the oscillator cap under deliberate overload."""
+Also run: a burst of every switch-type action (the Sound switch and the strike point among them), and the cap on
+live sources under deliberate overload, for oscillators and for the marimba's recordings."""
 import sys
 
 import numpy as np
@@ -64,7 +65,7 @@ results = {"sweeps": {}, "actions": {}, "cap": {}}
 allok = True
 with session() as page:
     presets = page.evaluate("() => window.PhaseDesk.clone(window.PhaseDesk.PRESETS)")
-    only = [a for a in sys.argv[1:] if a != "actions"] or ([] if "actions" in sys.argv else ["tide", "engine"])
+    only = [a for a in sys.argv[1:] if a != "actions"] or ([] if "actions" in sys.argv else ["tide", "engine", "rosewood"])
     for key in only:
         patch = presets[key]
         paths = {}
@@ -104,6 +105,7 @@ with session() as page:
             (4.5, {"op": "realign"}),
             (4.8, {"path": "step.2", "val": 7}), (5.0, {"path": "step.1", "val": None}), (5.2, {"path": "length", "val": 5}), (5.4, {"path": "length", "val": 12}),
             (5.7, {"path": "voices.0.oct", "val": 1}), (5.9, {"path": "voices.0.strike", "val": "bell"}),
+            (5.8, {"path": "voices.1.inst", "val": "marimba"}), (6.0, {"path": "voices.1.spot", "val": "edge"}), (6.2, {"path": "result.inst", "val": "marimba"}),
             (6.1, {"path": "root", "val": 60}), (6.1, {"path": "scale", "val": "whole"}),
             (6.3, {"path": "varispeed", "val": 7}),
             (6.4, {"path": "master.roomSize", "val": 0.6}), (6.9, {"path": "master.roomSize", "val": 5}),
@@ -119,7 +121,7 @@ with session() as page:
         # judged in three stretches, each against the patch held still in the states that stretch passes through
         refs, seg_ok, segs = [], True, {}
         stretches = (("mutes, solos, voices, mode, pattern", 0, 5.65, [{"preset": a}, {"preset": a, "overrides": state(5.65)}]),
-                     ("octave, strike, key, scale, room size", 5.65, 7.35, [{"preset": a, "overrides": state(7.0)}]),
+                     ("octave, strike, sound, key, scale, room", 5.65, 7.35, [{"preset": a, "overrides": state(7.0)}]),
                      # the preset arrives while the tape is still gliding down from +7 st, so that state is a reference too
                      ("preset changes", 7.35, 9.5, [{"preset": b}, {"preset": b, "overrides": [{"path": "varispeed", "val": 7}]}]))
         for label, lo, hi, specs in stretches:
@@ -153,6 +155,23 @@ with session() as page:
                       "hf_peak_dbfs_capped": db(xc), "hf_peak_dbfs_uncapped": db(xf), "render_s_capped": capped["ms"] / 1000, "render_s_uncapped": free["ms"] / 1000, "pass": bool(ok)}
     print(f"cap: live oscillators peak {capped['maxOsc']} (uncapped {free['maxOsc']}), {capped['stolen']} notes faded early, "
           f"HF peak {db(xc):.1f} vs uncapped {db(xf):.1f} dBFS, render {capped['ms'] / 1000:.1f}s vs {free['ms'] / 1000:.1f}s  {'ok' if ok else 'FAIL'}")
+
+    # the same cap on the marimba's recordings: four marimbas and the result at the fastest tempo, held to 8 live notes
+    wood = presets["rosewood"]
+    wood["tempo"] = 208
+    for i in range(4):
+        wood["voices"][i].update(on=True, decay=3.0)
+    capped = run(page, "render", {"name": "cap", "patch": wood, "dur": 10, "sr": SR, "taps": "out", "maxOsc": 8})
+    xc = peak_of("cap")
+    free = run(page, "render", {"name": "free", "patch": wood, "dur": 10, "sr": SR, "taps": "out", "maxOsc": 100000})
+    xf = peak_of("free")
+    limit = max(2 * xf, FLOOR)
+    ok = capped["maxOsc"] <= 8 and capped["stolen"] > 0 and free["stolen"] == 0 and xc <= limit
+    allok = allok and ok
+    results["cap_marimba"] = {"max_live_capped": capped["maxOsc"], "notes_faded_early": capped["stolen"], "max_live_uncapped": free["maxOsc"],
+                              "hf_peak_dbfs_capped": db(xc), "hf_peak_dbfs_uncapped": db(xf), "pass": bool(ok)}
+    print(f"cap, marimba: live notes peak {capped['maxOsc']} (uncapped {free['maxOsc']}), {capped['stolen']} faded early, "
+          f"HF peak {db(xc):.1f} vs uncapped {db(xf):.1f} dBFS  {'ok' if ok else 'FAIL'}")
 
 print("CLICK TEST:", "PASS" if allok else "FAIL")
 save("result_clicks", {"pass": allok, "floor_dbfs": -60, **results})

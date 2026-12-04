@@ -14,6 +14,7 @@ in headless Chrome. Read "Not yet verified" before trusting anything about how i
 index.html        built page, one self-contained file; this is what Pages serves
 build.py          concatenates src/ into index.html
 src/head.html     doctype, CSS, body markup, opening <script>
+src/mallet.js     the marimba: bar, mallet and tube, modelled; renders each strike once and keeps it
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
@@ -26,7 +27,8 @@ Edit `src/`, then run `python3 build.py`. Never edit `index.html` by hand.
 
 **One patch.** Everything the instrument is lives in one JSON object: `tempo`, `root`, `scale`,
 `pattern` (scale degrees, `null` for a rest), `mode` (`gradual` or `step`), `holdRounds`,
-`varispeed` (semitones), `tape` (bool), `breathe` (0 to 0.5), `voices[4]`, `result`, `master`. `mutate(P, path, val)`
+`varispeed` (semitones), `tape` (bool), `breathe` (0 to 0.5), `voices[4]`, `result`, `master`. A voice and the
+result each carry `inst` (`tone` or `marimba`) and `spot` (where a mallet lands). `mutate(P, path, val)`
 changes the patch only. `engine.set(path, val, when)` is `mutate` plus the audio side effects.
 The interface calls `setParam(path, val)`, which uses the engine once audio exists.
 
@@ -72,6 +74,43 @@ live scheduler keeps running. The picture explains itself in its header and foot
 handed to a Claude is scaled down to fit its vision limit, so what a view buys is pixels per
 second of sound, which is why the close-up is short. Nothing here is in the live signal path.
 
+**Marimba.** A channel with `inst: 'marimba'` plays a physical model, nothing sampled (`src/mallet.js`;
+the method follows SauersML/patina's guitar: modal, constants from publications, checks that measure
+the audio). Three parts:
+- *Bar.* An Euler-Bernoulli beam, free at both ends, with an arch cut underneath, on a 200-step grid.
+  `barShape()` solves its modes once in the page (inverse iteration on a banded matrix, about 20 ms).
+  The cut (`depth`, `width`, `power`) was solved so the first three partials are 1 : 4 : 10. A
+  partial at frequency f dies at `gammaB/2 + eta*(2*pi*f)^2/2` per second.
+- *Mallet.* A mass on a Hertz spring, `F = K * squeeze^1.5`, arriving at 1.5 m/s. `barRender()` steps
+  mallet, 12 bending modes and the bar's two rigid motions together at 768 kHz for the first 10 ms;
+  each mode's answer to a force that runs in a straight line across a step is exact. After that
+  every mode rings freely and is written in closed form.
+- *Tube.* A quarter-wave pipe under the middle, tuned to the bar. It draws on the first mode
+  (shortening its ring) and its answer swells in over a few milliseconds to tens of milliseconds;
+  that swell is most of the note you hear. The upper partials come straight off the bar.
+Level: a short reference blow would put the tube's swell at 0.2 (the plain tone's body level); a
+note whose knock would pass 0.5 is turned down whole. `barNote()` caches each strike by pitch,
+mallet, spot and sample rate; the engine plays it with an `AudioBufferSourceNode`, so Varispeed and
+Tape bend it through `detune` exactly as they would a tape, and it counts as one source toward the
+cap. On a marimba channel Tone is the mallet (16 heads, soft yarn at about 4 ms on the bar to the
+cited hard mallet at 0.17 ms), Strike is replaced by Strike at (`spot`), and Decay is a damper: an
+exponential gain that brings the note to -60 dB in that time if the bar would ring longer.
+Constants marked "cited" in `mallet.js` are from McAdams, Chaigne and Roussarie, JASA 115 (2004),
+who print the Chaigne and Doutaut (1997) xylophone model's values; the test pins them. Constants
+marked "chosen" are listed under "Not yet verified". The tube's formulas (wall loss of
+`3e-5 * sqrt(f) / radius` per metre, end correction of 0.61 radius, radiation loss from the open
+end) were written from memory of the textbooks and not looked up.
+
+What was written in and what came out by itself (the layout of this note follows the owner's
+bagpipe project, Ùrlar, whose `MODEL.md` separates the two):
+- *Written:* the 1 : 4 : 10 tuning (the cut was solved for it, as a maker carves for it), the loss
+  law, the level rule.
+- *Emerged:* how long the mallet stays on the bar (4.4 ms for the softest head down to 0.17 ms for
+  the hardest, at A4) and with it the brightness; a soft mallet on a short bar taking the note
+  back out as it leaves, so the bar hardly speaks; a blow at the center giving no 4x partial and a
+  blow at the node giving no fundamental; low notes swelling more slowly than high ones; the tube
+  shortening the ring (A4: 1.45 s for the bar alone, 1.03 s over its tube).
+
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
 rate-limited to one per 0.35 s and crossfaded over 0.15 s.
@@ -113,7 +152,7 @@ Chrome is found in `/Applications` automatically; set `CHROME_PATH` to override,
 `playwright install chromium` if there is none. Then:
 
 ```
-python3 build.py && python3 tests/run_all.py      # about 5 minutes
+python3 build.py && python3 tests/run_all.py      # about 8 minutes
 ```
 
 Each test loads the real `index.html` in headless Chrome, renders audio through an
@@ -126,9 +165,10 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
-| `test_clicks.py` | Every continuous control swept and jumped end to end; every switch; the oscillator cap under overload. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
+| `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
 | `test_selfcheck.py` | Each check rejects a deliberately wrong input | all rejected |
 | `test_touch.py` | Emulated phone with real touch events: faders, knobs, reel editing, scrolling | all checks |
 
@@ -143,6 +183,28 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **By ear.** The presets other than Classic were balanced by measured loudness (within about
   1 dB RMS) and musical reasoning only. Two Machines, the tape shimmer and the varispeed feel are
   untested by a listener.
+- **The marimba by ear.** Built 2026-12-04 and proven only against its own equations: the tests show
+  the page solves the model correctly, not that the model sounds like a marimba. Nobody has heard
+  it, and it has not been compared with a recording. The numbers that were judgement, in the order
+  to try if it sounds wrong:
+  1. `tubeQx: 30`, an extra loss for the tube's mouth. Without it the tube's Q is 60 to 90 and the
+     note takes 50 to 190 ms to swell, which seemed too slow; with it, 15 ms at A4 and 50 ms at C3.
+  2. The soft end of the mallets (`kSoft`, `mSoft`), the blow speed `v0`, and Hertz contact with no
+     loss in the felt. A real yarn mallet gives a less symmetric blow, so the dips in brightness
+     from one note to the next (where a partial falls in a gap of the blow's spectrum) are
+     probably deeper here than in life.
+  3. `eta: 200e-9`, the wood end of the published range, not a measurement of rosewood.
+  4. How the bar's own sound reaches the ear (`AIR.along`, `AIR.up`, a dipole factor for the bar's
+     width, each partial's phase rounded to with or against). Hard mallets on low bars come out
+     very bright; that may be right or may be this.
+  5. `gap: 1` and `tubeR`: all the air the bar moves over the mouth enters the tube.
+  Known limits: bending only (no twisting modes); thin-beam theory, which puts the partials above
+  the third too high; one fixed mallet per channel, so low notes are brighter than high ones and a
+  soft mallet on a high bar gives almost no note (true of real marimbas, but it can look like a
+  bug); bars graduated in length only. The first note of each new pitch is worked out when it is
+  first needed (2 to 10 ms in Chrome here; unmeasured on a phone). Checking it against recordings
+  is the next step for realism: the University of Iowa instrument samples have single marimba
+  notes with several mallets. That means downloading files, so ask the owner first.
 - **Breathe by ear.** Built 2026-12-03 and proven only by measurement. The depth range (to 50%),
   the 2-note width and the 1.5 s smoothing were chosen by reasoning; nobody has heard them yet.
 - **The chart on a phone.** Built 2026-12-03. The owner ran the first version (long view only) in
@@ -170,14 +232,23 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   owner will add any attribution himself.
 - On 2026-12-03 the owner asked for a link from the page to the repo so agents that only fetch
   the page can find the notes. The footer and the meta description carry it; the repo address is
-  the one place the account name appears. `charts/` holds two sample pictures of Classic for the
-  README, made with the page's own key; redraw them if the chart's look changes.
+  the one place the account name appears. `charts/` holds sample pictures for the README (Classic
+  twice, Rosewood once), made with the page's own key; redraw them if the chart's look changes.
+- On 2026-12-04 the owner asked for physically modelled mallet instruments and agreed the order:
+  marimba first (done), then vibraphone, then claves or woodblock. He also agreed that on a mallet
+  channel Tone becomes the mallet and Strike becomes where on the bar it lands. Design choice made
+  then: a strike is modelled once and kept like a recording, which suits the tape desk and is cheap
+  on a phone.
 - The credit line to "Phase, a two-voice piece by c03" stays.
 - Look: a 1970s control room. Tape deck on a brushed plate, painted console between wood cheeks,
   VU needles, handwritten console tape, knobs with colored caps, ivory keys.
 
 ## Ideas discussed, not built
 
+- **Vibraphone** (next): aluminium bars, the same 1 : 4 : 10 cut, long ring, and a motor turning
+  discs in the tubes. The motor is one shaft, so its tremolo should be shared by every bar: render
+  the bar and the tube as separate recordings and move the tube's level live. Metal needs its own
+  loss law. Then **claves or woodblock**: a plain bar (the solver already does one) with a short ring.
 - **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
 - Resume automatically after a host suspension.
 - Share a patch through the URL, or remember the last patch in `localStorage`.

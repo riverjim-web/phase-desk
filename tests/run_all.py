@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
-order = ["null", "timing", "breathe", "chart", "pitch", "level", "clicks", "selfcheck", "touch"]   # selfcheck reuses buffers from timing
+order = ["null", "timing", "breathe", "chart", "mallet", "pitch", "level", "clicks", "selfcheck", "touch"]   # selfcheck reuses buffers from timing
 bad = False
 for t in order:
     r = subprocess.run([sys.executable, "-u", f"test_{t}.py"], cwd=here, capture_output=True, text=True)

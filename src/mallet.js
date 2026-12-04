@@ -1,0 +1,275 @@
+/* ───────── mallets: a wooden bar, a mallet and a tube, modelled; each strike is worked out once and kept like a recording ───────── */
+
+// Nothing here is sampled. The bar is an Euler-Bernoulli beam, free at both ends, with an arch cut underneath; the
+// mallet is a mass on a Hertz spring; the tube is a quarter-wave pipe under the middle of the bar. Bar, losses and
+// mallet follow the xylophone model of Chaigne and Doutaut (JASA 101, 1997), with the constants printed in McAdams,
+// Chaigne and Roussarie (JASA 115, 2004, Table II and Sec. VI). "cited" below means taken from there; "chosen" means
+// a judgement nobody has checked against a recording yet (CLAUDE.md lists them).
+const BARS = {
+  marimba: {
+    name: 'Marimba',
+    E: 9.29e9, rho: 782, b: 0.04, h: 0.02, // wood: Young's modulus N/m², density kg/m³; bar width and uncut thickness m (cited)
+    gammaB: 8, // a partial dies at gammaB/2 + eta·ω²/2 per second (law and gammaB cited)
+    eta: 200e-9, // s; the wood end of the cited range of 0.1 to 200 ns (chosen within it)
+    depth: 0.6, width: 0.524098, power: 3.173226, // the arch: solved on this grid so the partials are 1 : 4 : 10
+    tubeR: 0.02, // m (chosen: as wide as the bar)
+    gap: 1, // share of the air the bar moves over the mouth that goes into the tube (chosen: all of it)
+    tubeQx: 30, // extra loss of a mouth with a bar hanging over it, as a Q beside the wall and radiation losses (chosen)
+  },
+};
+// The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
+// stays on a bar for about 4 ms. The mallet arrives at v0, and is lifted (its force faded) between lift0 and lift1.
+const MALLET = { kSoft: 3e5, kHard: 4.2e8, mSoft: 0.03, mHard: 0.012, v0: 1.5, lift0: 0.008, lift1: 0.01, jRef: 0.06 };
+const AIR = { c: 343, rho: 1.2, along: 0.25, up: 0.6 }; // the ear: 25 cm along the bar from its middle, 60 cm up
+const SPOTS = { center: 0.5, off: 0.4, node: -1, edge: 0.04 }; // where the mallet lands, as a fraction of the length; -1 is the first mode's node
+const BAR_GRID = 200, BAR_MODES = 12, BAR_RATE = 768000, BAR_MAXLEN = 3.2, BAR_KEEP = 96;
+
+/* the bar's shape, solved once: frequencies and mode shapes in units that every pitch shares */
+const barShapes = {};
+function barShape(id) {
+  if (barShapes[id]) return barShapes[id];
+  const C = BARS[id], N = BAR_GRID, n = N + 1, h = 1 / N, p = BAR_MODES + 6;
+  const t = new Float64Array(n), m = new Float64Array(n);
+  let area = 0;
+  for (let j = 0; j < n; j++) {
+    const u = Math.abs(j / N - 0.5) / (C.width / 2);
+    t[j] = u < 1 ? 1 - C.depth * (1 - Math.pow(u, C.power)) : 1;
+    m[j] = t[j] * h * (j === 0 || j === N ? 0.5 : 1);
+    area += m[j];
+  }
+  // Stiffness from the bending energy: curvature at each inner point, weighted by thickness cubed. Free ends need
+  // nothing more. Divided through by the lumped mass it is a symmetric matrix with two bands either side.
+  const a0 = new Float64Array(n), a1 = new Float64Array(n), a2 = new Float64Array(n);
+  for (let j = 1; j < N; j++) {
+    const e = (t[j] * t[j] * t[j]) / (h * h * h);
+    a0[j - 1] += e; a0[j] += 4 * e; a0[j + 1] += e;
+    a1[j - 1] -= 2 * e; a1[j] -= 2 * e;
+    a2[j - 1] += e;
+  }
+  for (let j = 0; j < n; j++) {
+    a0[j] /= m[j];
+    if (j + 1 < n) a1[j] /= Math.sqrt(m[j] * m[j + 1]);
+    if (j + 2 < n) a2[j] /= Math.sqrt(m[j] * m[j + 2]);
+  }
+  const mul = (x, y) => {
+    for (let i = 0; i < n; i++) {
+      let s = a0[i] * x[i];
+      if (i > 0) s += a1[i - 1] * x[i - 1];
+      if (i > 1) s += a2[i - 2] * x[i - 2];
+      if (i + 1 < n) s += a1[i] * x[i + 1];
+      if (i + 2 < n) s += a2[i] * x[i + 2];
+      y[i] = s;
+    }
+  };
+  // factor (A + 1) once, then find the lowest modes by inverse iteration on a block of vectors
+  const d = new Float64Array(n), l1 = new Float64Array(n), l2 = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    d[i] = a0[i] + 1 - (i > 0 ? l1[i - 1] * l1[i - 1] * d[i - 1] : 0) - (i > 1 ? l2[i - 2] * l2[i - 2] * d[i - 2] : 0);
+    if (i + 1 < n) l1[i] = (a1[i] - (i > 0 ? l2[i - 1] * l1[i - 1] * d[i - 1] : 0)) / d[i];
+    if (i + 2 < n) l2[i] = a2[i] / d[i];
+  }
+  const solve = (x) => {
+    for (let i = 0; i < n; i++) x[i] -= (i > 0 ? l1[i - 1] * x[i - 1] : 0) + (i > 1 ? l2[i - 2] * x[i - 2] : 0);
+    for (let i = 0; i < n; i++) x[i] /= d[i];
+    for (let i = n - 1; i >= 0; i--) x[i] -= (i + 1 < n ? l1[i] * x[i + 1] : 0) + (i + 2 < n ? l2[i] * x[i + 2] : 0);
+  };
+  let X = [];
+  for (let k = 0; k < p; k++) { const v = new Float64Array(n); for (let j = 0; j < n; j++) v[j] = Math.cos((k * Math.PI * j) / N); X.push(v); }
+  const AY = X.map(() => new Float64Array(n)), H = new Float64Array(p * p), Vv = new Float64Array(p * p), lam = new Float64Array(p);
+  // each pass shrinks the error in the highest mode kept by about four, so 24 passes reach the rounding floor
+  for (let it = 0; it < 24; it++) {
+    for (const v of X) solve(v);
+    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < p; k++) {
+      const v = X[k];
+      for (let q = 0; q < k; q++) { let s = 0; const u = X[q]; for (let j = 0; j < n; j++) s += u[j] * v[j]; for (let j = 0; j < n; j++) v[j] -= s * u[j]; }
+      let s = 0; for (let j = 0; j < n; j++) s += v[j] * v[j];
+      s = 1 / Math.sqrt(s); for (let j = 0; j < n; j++) v[j] *= s;
+    }
+    for (let k = 0; k < p; k++) mul(X[k], AY[k]);
+    for (let r = 0; r < p; r++) for (let c = r; c < p; c++) { let s = 0; for (let j = 0; j < n; j++) s += X[r][j] * AY[c][j]; H[r * p + c] = H[c * p + r] = s; }
+    jacobi(H, Vv, p);
+    const order = []; for (let k = 0; k < p; k++) order.push(k);
+    order.sort((x, y) => H[x * p + x] - H[y * p + y]);
+    const nx = [];
+    for (let k = 0; k < p; k++) {
+      const c = order[k], v = new Float64Array(n);
+      lam[k] = H[c * p + c];
+      for (let q = 0; q < p; q++) { const f = Vv[q * p + c], u = X[q]; for (let j = 0; j < n; j++) v[j] += f * u[j]; }
+      nx.push(v);
+    }
+    X = nx;
+  }
+  const phi = [];
+  for (let k = 2; k < 2 + BAR_MODES; k++) { const v = X[k]; for (let j = 0; j < n; j++) v[j] /= Math.sqrt(m[j]); phi.push(v); }
+  // the bar can also move as a whole: up and down, and rocking about its middle
+  const r1 = new Float64Array(n), r2 = new Float64Array(n);
+  let iz = 0;
+  for (let j = 0; j < n; j++) iz += m[j] * (j / N - 0.5) * (j / N - 0.5);
+  for (let j = 0; j < n; j++) { r1[j] = 1 / Math.sqrt(area); r2[j] = (j / N - 0.5) / Math.sqrt(iz); }
+  let node = 0.2;
+  for (let j = 0; j < N / 2; j++) if (phi[0][j] * phi[0][j + 1] <= 0) { node = (j + phi[0][j] / (phi[0][j] - phi[0][j + 1])) / N; break; }
+  return (barShapes[id] = { t, m, area, node, lam: lam.slice(2, 2 + BAR_MODES), phi, r1, r2 });
+}
+// eigenvalues and vectors of a small symmetric matrix by Jacobi rotations; H comes back diagonal, V holds the vectors in columns
+function jacobi(H, V, p) {
+  for (let i = 0; i < p * p; i++) V[i] = 0;
+  for (let i = 0; i < p; i++) V[i * p + i] = 1;
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0, diag = 0;
+    for (let r = 0; r < p; r++) for (let c = 0; c < p; c++) { if (r === c) diag += H[r * p + c] * H[r * p + c]; else off += H[r * p + c] * H[r * p + c]; }
+    if (off <= 1e-30 * diag) break;
+    for (let r = 0; r < p - 1; r++) for (let c = r + 1; c < p; c++) {
+      const hrc = H[r * p + c];
+      if (hrc === 0) continue;
+      const th = (H[c * p + c] - H[r * p + r]) / (2 * hrc), tt = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+      const cs = 1 / Math.sqrt(tt * tt + 1), sn = tt * cs;
+      for (let k = 0; k < p; k++) { const x = H[k * p + r], y = H[k * p + c]; H[k * p + r] = cs * x - sn * y; H[k * p + c] = sn * x + cs * y; }
+      for (let k = 0; k < p; k++) { const x = H[r * p + k], y = H[c * p + k]; H[r * p + k] = cs * x - sn * y; H[c * p + k] = sn * x + cs * y; }
+      for (let k = 0; k < p; k++) { const x = V[k * p + r], y = V[k * p + c]; V[k * p + r] = cs * x - sn * y; V[k * p + c] = sn * x + cs * y; }
+    }
+  }
+}
+const barAt = (v, x) => { const u = clamp(x, 0, 1) * BAR_GRID, j = Math.min(BAR_GRID - 1, Math.floor(u)), a = u - j; return (1 - a) * v[j] + a * v[j + 1]; };
+const spotOf = (id, spot) => { const x = SPOTS[spot] == null ? SPOTS.off : SPOTS[spot]; return x < 0 ? barShape(id).node : x; };
+function malletOf(hard) {
+  const M = MALLET, hd = clamp(hard, 0, 1);
+  return { K: Math.exp(Math.log(M.kSoft) + hd * (Math.log(M.kHard) - Math.log(M.kSoft))), m: M.mSoft + hd * (M.mHard - M.mSoft) };
+}
+const malletLift = (t) => (t <= MALLET.lift0 ? 1 : t >= MALLET.lift1 ? 0 : 0.5 * (1 + Math.cos((Math.PI * (t - MALLET.lift0)) / (MALLET.lift1 - MALLET.lift0))));
+
+// The tube, tuned to the bar: how fast it loses sound (walls, and radiation from its mouth), how strongly the bar
+// drives it, and the two rates that result: the bar's ring with the tube drawing on it, and the tube's own.
+function barTube(C, S, f1, sc, ab) {
+  const a = C.tubeR, w = 2 * Math.PI * f1, ka = (w * a) / AIR.c, St = Math.PI * a * a;
+  const Sc = C.b >= 2 * a ? St : 2 * ((C.b / 2) * Math.sqrt(a * a - (C.b * C.b) / 4) + a * a * Math.asin(C.b / (2 * a)));
+  const Q = 1 / ((ka * ka) / (Math.PI * (1 + ka * ka)) + (AIR.c * 3e-5) / (Math.PI * a * Math.sqrt(f1)) + 1 / C.tubeQx);
+  const at = w / (2 * Q), Mrad = (AIR.rho * 0.61 * a) / St, Mtot = (AIR.rho * (AIR.c / (4 * f1))) / (2 * St);
+  const phic = barAt(S.phi[0], 0.5) * sc, g = (C.gap * Sc * w * Mrad * Math.abs(phic)) / (2 * Math.sqrt(Mtot));
+  const half = (at - ab) / 2, disc = half * half - g * g, mean = (ab + at) / 2;
+  const as = disc > 0 ? mean - Math.sqrt(disc) : mean, af = disc > 0 ? mean + Math.sqrt(disc) : mean;
+  return { Q, at, g, as, af, Sc, Mrad, Mtot, phic };
+}
+
+// One strike, start to finish. While the mallet can still touch the bar (to lift1) the modes and the mallet are stepped
+// together far above the audio rate; after that every mode rings freely and is written out in closed form.
+// The sound is the bar's own radiation, mode by mode, plus the tube's: the first mode's motion, swelling in.
+function barRender(id, f1, hard, x, sr, opt) {
+  opt = opt || {};
+  const C = BARS[id], S = barShape(id), n = BAR_MODES, M = malletOf(hard);
+  const w1 = 2 * Math.PI * f1, L = Math.pow((S.lam[0] * C.E * C.h * C.h) / (12 * C.rho), 0.25) / Math.sqrt(w1);
+  const sc = 1 / Math.sqrt(C.rho * C.b * C.h * L);
+  const w = new Float64Array(n), al = new Float64Array(n), wd = new Float64Array(n), ph = new Float64Array(n), D = new Float64Array(n);
+  for (let i = 0; i < n; i++) { w[i] = w1 * Math.sqrt(S.lam[i] / S.lam[0]); al[i] = C.gammaB / 2 + (C.eta * w[i] * w[i]) / 2; }
+  const T = barTube(C, S, f1, sc, al[0]);
+  al[0] = T.as;
+  if (opt.lossless) al.fill(0);
+  const rg1 = barAt(S.r1, x) * sc, rg2 = barAt(S.r2, x) * sc;
+  // what each mode sends to the ear: the bar as a line of small sources, with a dipole factor for its width
+  for (let i = 0; i < n; i++) {
+    wd[i] = Math.sqrt(w[i] * w[i] - al[i] * al[i]);
+    ph[i] = barAt(S.phi[i], x) * sc;
+    const k = w[i] / AIR.c, kd = k * C.b;
+    let re = 0, im = 0;
+    for (let j = 0; j <= BAR_GRID; j++) {
+      const xs = (j / BAR_GRID - 0.5) * L - AIR.along, r = Math.sqrt(xs * xs + AIR.up * AIR.up), hw = (j === 0 || j === BAR_GRID ? 0.5 : 1) / BAR_GRID;
+      re += (S.phi[i][j] * Math.cos(k * r) * hw) / r; im -= (S.phi[i][j] * Math.sin(k * r) * hw) / r;
+    }
+    // its phase at the ear is rounded to with or against the mode's own motion, so that flipping a shape's sign changes nothing
+    const r0 = Math.hypot(AIR.along, AIR.up), sg = re * Math.cos(k * r0) - im * Math.sin(k * r0) < 0 ? -1 : 1;
+    D[i] = w[i] / (2 * Math.PI) < 0.45 * sr ? (sg * C.b * L * sc * Math.sqrt(re * re + im * im) * kd) / Math.sqrt(1 + kd * kd) : 0;
+  }
+  const os = Math.ceil(BAR_RATE / sr), dt = 1 / (sr * os), nc = Math.round(MALLET.lift1 * sr), Tc = nc / sr;
+  const a11 = new Float64Array(n), a12 = new Float64Array(n), a21 = new Float64Array(n), a22 = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const e = Math.exp(-al[i] * dt), c = Math.cos(wd[i] * dt), s = Math.sin(wd[i] * dt);
+    a11[i] = e * (c + (al[i] / wd[i]) * s); a12[i] = (e * s) / wd[i]; a21[i] = (-e * w[i] * w[i] * s) / wd[i]; a22[i] = e * (c - (al[i] / wd[i]) * s);
+  }
+  const ring = Math.min(BAR_MAXLEN, Math.log(2000) / (opt.lossless ? 4 : al[0]));
+  const ntot = opt.len || Math.ceil((ring + Tc) * sr), out = new Float64Array(ntot);
+  const q = new Float64Array(n), p = new Float64Array(n);
+  let b1 = 0, v1 = 0, b2 = 0, v2 = 0, y = 0, vy = MALLET.v0, sumF = 0, sumTF = 0, maxF = 0, tIn = -1, tOut = 0;
+  const reach = (qq, r1, r2) => { let s = rg1 * r1 + rg2 * r2; for (let i = 0; i < n; i++) s += ph[i] * qq[i]; return s; };
+  const push = (tt, yy, sur) => { const dd = yy - sur; return dd > 0 ? M.K * dd * Math.sqrt(dd) * malletLift(tt) : 0; };
+  const qt = new Float64Array(n), pt = new Float64Array(n);
+  let nb1 = 0, nb2 = 0, ny = 0;
+  for (let k = 0; k < nc; k++) {
+    for (let j = 0; j < os; j++) {
+      const tt = (k * os + j) * dt, F0 = push(tt, y, reach(q, b1, b2));
+      if (j === 0) { let s = 0; for (let i = 0; i < n; i++) s += D[i] * (ph[i] * F0 - 2 * al[i] * p[i] - w[i] * w[i] * q[i]); out[k] = s; }
+      if (F0 > 0 || y + vy * dt > reach(q, b1, b2) - 1e-5) {
+        // Near contact: look ahead with the force held, then redo the step twice with the force running in a straight
+        // line to its value at the far end. Each mode's answer to such a force is exact, so the fast modes stay true.
+        for (let i = 0; i < n; i++) { const qp = (ph[i] * F0) / (w[i] * w[i]); qt[i] = qp + a11[i] * (q[i] - qp) + a12[i] * p[i]; }
+        let F1 = push(tt + dt, y + vy * dt - (0.5 * F0 * dt * dt) / M.m, reach(qt, b1 + v1 * dt + 0.5 * rg1 * F0 * dt * dt, b2 + v2 * dt + 0.5 * rg2 * F0 * dt * dt));
+        for (let pass = 0; pass < 2; pass++) {
+          const sl = (F1 - F0) / dt, hd = 0.5 * F0 * dt * dt + (sl * dt * dt * dt) / 6, im = 0.5 * (F0 + F1) * dt;
+          for (let i = 0; i < n; i++) {
+            const w2 = w[i] * w[i], vp = (ph[i] * sl) / w2, base = (ph[i] * F0) / w2 - (2 * al[i] * vp) / w2, dq = q[i] - base, dp = p[i] - vp;
+            qt[i] = base + vp * dt + a11[i] * dq + a12[i] * dp; pt[i] = vp + a21[i] * dq + a22[i] * dp;
+          }
+          nb1 = b1 + v1 * dt + rg1 * hd; nb2 = b2 + v2 * dt + rg2 * hd; ny = y + vy * dt - hd / M.m;
+          if (pass === 0) F1 = push(tt + dt, ny, reach(qt, nb1, nb2));
+          else { v1 += rg1 * im; v2 += rg2 * im; vy -= im / M.m; }
+        }
+        q.set(qt); p.set(pt); b1 = nb1; b2 = nb2; y = ny;
+      } else {
+        for (let i = 0; i < n; i++) { const qi = q[i], pi = p[i]; q[i] = a11[i] * qi + a12[i] * pi; p[i] = a21[i] * qi + a22[i] * pi; }
+        b1 += v1 * dt; b2 += v2 * dt; y += vy * dt;
+      }
+      if (F0 > 0) { sumF += F0 * dt; sumTF += tt * F0 * dt; if (tIn < 0) tIn = tt; tOut = tt; if (F0 > maxF) maxF = F0; }
+    }
+  }
+  // free ringing from Tc on: each mode's acceleration as a turning, shrinking arrow
+  const aT = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    aT[i] = -2 * al[i] * p[i] - w[i] * w[i] * q[i];
+    if (!D[i]) continue;
+    const jT = -2 * al[i] * aT[i] - w[i] * w[i] * p[i];
+    let zr = D[i] * aT[i], zi = (-D[i] * (jT + al[i] * aT[i])) / wd[i];
+    const e = Math.exp(-al[i] / sr), cr = e * Math.cos(wd[i] / sr), ci = e * Math.sin(wd[i] / sr);
+    const stop = al[i] > 0 ? Math.min(ntot, nc + Math.ceil((16 / al[i]) * sr)) : ntot;
+    for (let k = nc; k < stop; k++) { out[k] += zr; const t0 = zr * cr - zi * ci; zi = zr * ci + zi * cr; zr = t0; }
+  }
+  // the tube: the first mode's velocity (run both ways from Tc as if free), swelling in from the middle of the blow
+  const tstar = sumF > 0 ? sumTF / sumF : 0, Gt = (C.gap * T.Sc * w1 * w1 * T.Mrad * T.phic) / (2 * T.Mtot * Math.hypot(AIR.along, AIR.up));
+  const dd = T.af - T.as, k0 = Math.max(0, Math.ceil(tstar * sr - 1e-9));
+  if (!opt.lossless && k0 < ntot) {
+    const tau0 = k0 / sr - Tc, e0 = Math.exp(-al[0] * tau0), c0 = Math.cos(wd[0] * tau0), s0 = Math.sin(wd[0] * tau0), sv = (aT[0] + al[0] * p[0]) / wd[0];
+    let zr = e0 * (p[0] * c0 + sv * s0), zi = e0 * (p[0] * s0 - sv * c0);
+    const e = Math.exp(-al[0] / sr), cr = e * Math.cos(wd[0] / sr), ci = e * Math.sin(wd[0] / sr), ed = Math.exp(-dd / sr);
+    let fall = Math.exp(-dd * (k0 / sr - tstar)), since = k0 / sr - tstar;
+    for (let k = k0; k < ntot; k++) {
+      out[k] += Gt * zr * (dd < 1e-9 ? since : (1 - fall) / dd);
+      const t0 = zr * cr - zi * ci; zi = zr * ci + zi * cr; zr = t0;
+      fall *= ed; since += 1 / sr;
+    }
+  }
+  // level: a short blow of jRef newton seconds at the usual spot would put the tube's swell at 0.2; a knock is held to 0.5
+  const tm = dd < 1e-9 ? 1 / T.as : Math.log(T.af / T.as) / dd, hmax = dd < 1e-9 ? tm * Math.exp(-1) : Math.exp(-T.as * tm) / T.af;
+  let peak = 0;
+  for (let k = 0; k < ntot; k++) { const v = Math.abs(out[k]); if (v > peak) peak = v; }
+  let gain = 0.2 / (Math.abs(Gt * barAt(S.phi[0], SPOTS.off) * sc) * MALLET.jRef * hmax);
+  if (peak * gain > 0.5) gain = 0.5 / peak;
+  let energy = 0.5 * (v1 * v1 + v2 * v2) + 0.5 * M.m * vy * vy;
+  for (let i = 0; i < n; i++) energy += 0.5 * (p[i] * p[i] + w[i] * w[i] * q[i] * q[i]);
+  return { out, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * MALLET.v0 * MALLET.v0, q, p };
+}
+
+/* the tape library: every strike that has been asked for, at the level it will be played */
+const barTape = new Map();
+function barNote(id, midi, ti, spot, sr) {
+  const key = id + '|' + midi + '|' + ti + '|' + spot + '|' + sr;
+  let rec = barTape.get(key);
+  if (rec) { barTape.delete(key); barTape.set(key, rec); return rec; }
+  const r = barRender(id, 440 * Math.pow(2, (midi - 69) / 12), ti / TONE_MAX, spotOf(id, spot), sr), n = r.out.length, data = new Float32Array(n);
+  const fade = Math.min(n, Math.round(0.005 * sr));
+  for (let k = 0; k < n; k++) data[k] = r.out[k] * r.gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1);
+  rec = { data, as: r.as, dur: n / sr, key };
+  barTape.set(key, rec);
+  if (barTape.size > BAR_KEEP) barTape.delete(barTape.keys().next().value);
+  return rec;
+}
+const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
+// solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note
+function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o)) barShape(o.inst); }
+

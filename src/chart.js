@@ -49,7 +49,9 @@ function chartPlan(patch, view) {
   const maxRows = sr > 24000 ? Math.ceil(V.maxRows / 2) : V.maxRows;   // a browser that only renders at full rate gets half the length
   const u = eng.predictUnison(maxRows * V.rowSec - 3);
   const rows = u ? clamp(Math.ceil((u.mid + 3) / V.rowSec), 4, maxRows) : Math.min(V.open, maxRows);
-  const fLo = lo / 1.3, fHi = Math.min(0.45 * sr, fLo * 45, Math.max(hi * 4.6, fLo * 8));
+  // room above the top note for its strike, or for a bar's partial at four times its pitch (and ten times the lowest note's)
+  const bars = chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k]));
+  const fLo = lo / 1.3, fHi = Math.min(0.45 * sr, fLo * 45, Math.max(hi * 4.6, fLo * 8, bars ? lo * 11.5 : 0));
   return { P, V, sr, chans, rows, dur: rows * V.rowSec, fLo, fHi, unison: u ? u.mid : null };
 }
 
@@ -211,7 +213,7 @@ async function chartDraw(cv, plan, audio, info, step) {
   g.fillStyle = CHART_INK; g.font = typed(12);
   const fy = G.H / z - C.foot + 22, hz = (f) => (f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz');
   g.fillText('Read like a page: each row is ' + V.rowSec + ' s, left to right, then the next row down. The ticks under a row are seconds.', C.ml, fy);
-  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + '. The marks high in a row are the strike of each note.', C.ml, fy + 18);
+  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + (info.bars ? '. A marimba bar also rings at 4 and at 10 times its pitch.' : '. The marks high in a row are the strike of each note.'), C.ml, fy + 18);
   g.fillText('Each ink is one channel, taken after its fader. Where voices sound together their inks mix and darken.', C.ml, fy + 36);
 }
 

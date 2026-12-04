@@ -1,0 +1,220 @@
+"""The marimba: a bar, a mallet and a tube, modelled in the page (src/mallet.js).
+
+What is checked, and the pass lines (fixed before running):
+ M1 bar      The page's mode solver on a plain bar gives the textbook partials of a free bar (roots of
+             cos x cosh x = 1): first four within 2 cents. On the marimba's cut bar it agrees with scipy on the
+             same grid within 0.001 cent, and the cut tunes the partials to 1 : 4 : 10 within 0.1 cent.
+ M2 strike   One strike rendered by the page equals mallet_ref.py, an independent Python version of the same
+             equations (adaptive high-order integrator instead of the page's fixed steps): residual below -60 dB,
+             at 48 kHz and at the chart's 16 kHz. Peak force within 0.5 %, the impulse delivered and the level
+             within 0.1 %, contact time within 3 microseconds. (The first run asked for contact time within
+             0.5 %. Neither side can read it that finely: both see the force on a grid of a microsecond or
+             two, which is more than 0.5 % of the shortest blow. The impulse is the measure that can be held
+             tight, so it was added and the contact time is held to the grid instead.)
+             With losses off, the energy the mallet brings equals what is left in bar and mallet within 0.01 %.
+             Harder mallets always leave sooner; a blow at the center leaves the 4x partial at least 100 dB down.
+ M3 engine   Notes played by the real engine, read from the audio: the first note equals the reference at the
+             page's level (residual below -60 dB); onsets within 1 ms of the schedule; partials within 1 cent
+             of 1, 4 and 10 times the pitch; each partial's decay within 2 % of the loss law; Decay as a damper
+             brings the note to -60 dB in the set time (rate within 2 %); varispeed and Tape bend pitch within
+             1 cent and scale the decay with the speed within 2 %.
+ The constants the model cites are compared with the published values, so they cannot drift unnoticed.
+ Each part includes a wrong input that has to fail.
+"""
+import math
+
+import numpy as np
+from scipy.optimize import brentq
+
+from common import session, run, load, save, db
+import mallet_ref as R
+
+CITED = dict(E=9.29e9, rho=782, b=0.04, h=0.02, gammaB=8, kHard=4.2e8, mHard=0.012)   # McAdams, Chaigne, Roussarie 2004
+SR = 44100
+out, allok = {}, True
+
+
+def check(name, ok, text):
+    global allok
+    allok = allok and bool(ok)
+    print(f"{name:34s} {text}  {'ok' if ok else 'FAIL'}")
+    return bool(ok)
+
+
+def cents(a, b):
+    return 1200 * math.log2(a / b)
+
+
+def resid_db(a, b):
+    n = min(len(a), len(b))
+    return db(np.sqrt(np.mean((a[:n] - b[:n]) ** 2)) / np.sqrt(np.mean(b[:n] ** 2)))
+
+
+def partial(x, sr, f, t0, t1, win):
+    """one partial's frequency (Hz) and decay rate (1/s) between t0 and t1, by heterodyning and a Hann low-pass"""
+    n0, n1 = int((t0 - win) * sr), int((t1 + win) * sr)
+    t = np.arange(n0, n1) / sr
+    z = x[n0:n1].astype(np.float64) * np.exp(-2j * np.pi * f * t)
+    w = np.hanning(int(win * sr) | 1); w /= w.sum()
+    z = np.convolve(z, w, mode="valid")
+    tt = t[len(w) // 2: len(w) // 2 + len(z)]
+    keep = (tt >= t0) & (tt <= t1)
+    ph = np.unwrap(np.angle(z[keep]))
+    df = np.polyfit(tt[keep], ph, 1)[0] / (2 * np.pi)
+    al = -np.polyfit(tt[keep], np.log(np.abs(z[keep])), 1)[0]
+    return f + df, al
+
+
+JS_M = "() => { const M = window.PhaseDesk.mallet; return JSON.parse(JSON.stringify({BARS: M.BARS, MALLET: M.MALLET, AIR: M.AIR, SPOTS: M.SPOTS, BAR_MODES: M.BAR_MODES, BAR_GRID: M.BAR_GRID})); }"
+JS_SHAPE = "(id) => { const s = window.PhaseDesk.mallet.barShape(id); return { lam: Array.from(s.lam), node: s.node, area: s.area }; }"
+JS_NOTE = """([f, h, x, sr, lossless]) => { const r = window.PhaseDesk.mallet.barRender('marimba', f, h, x, sr, { lossless });
+  return { out: Array.from(r.out), gain: r.gain, contact: r.contact, maxF: r.maxF, impulse: r.impulse, as: r.as, energy: r.energy, energy0: r.energy0,
+    m1: Math.hypot(r.p[0], r.w[0] * r.q[0]), m2: Math.hypot(r.p[1], r.w[1] * r.q[1]) }; }"""
+
+with session() as page:
+    m = page.evaluate(JS_M)
+    C = R.from_page(m)
+    assert m["BAR_GRID"] == R.GRID
+    S = R.shape(C)
+
+    # the cited constants are the published ones
+    ok = all(abs(C[k] / v - 1) < 1e-12 for k, v in CITED.items())
+    out["cited"] = check("cited constants", ok, "wood, losses and the hard mallet as published")
+
+    # ---- M1: the bar
+    roots = [brentq(lambda x: math.cos(x) * math.cosh(x) - 1, a, b) for a, b in ((4, 5), (7, 8.5), (10.5, 11.5), (13.5, 14.5))]
+    page.evaluate("() => { const B = window.PhaseDesk.mallet.BARS; B.plain = Object.assign({}, B.marimba, { depth: 0 }); B.wrong = Object.assign({}, B.marimba, { depth: 0.58 }); }")
+    lam = np.array(page.evaluate(JS_SHAPE, "plain")["lam"])
+    err = [cents(math.sqrt(lam[i] / lam[0]), (roots[i] / roots[0]) ** 2) for i in range(4)]
+    ok1 = check("M1 plain bar", max(abs(e) for e in err) <= 2, f"partials {np.round(np.sqrt(lam[:4] / lam[0]), 4)} against {np.round([(r / roots[0]) ** 2 for r in roots], 4)}, worst {max(abs(e) for e in err):.3f} cents")
+    js = page.evaluate(JS_SHAPE, "marimba")
+    lam = np.array(js["lam"])
+    e_ref = max(abs(cents(math.sqrt(a), math.sqrt(b))) for a, b in zip(lam, S["lam"]))
+    tune = [cents(math.sqrt(lam[1] / lam[0]), 4), cents(math.sqrt(lam[2] / lam[0]), 10)]
+    ok2 = check("M1 cut bar against scipy", e_ref <= 0.001 and abs(js["node"] - R.node_of_first(S)) < 1e-6, f"12 modes, worst {e_ref:.2e} cents")
+    ok3 = check("M1 tuning 1 : 4 : 10", max(abs(t) for t in tune) <= 0.1, f"4x off by {tune[0]:+.5f} cents, 10x by {tune[1]:+.5f}")
+    lw = np.array(page.evaluate(JS_SHAPE, "wrong")["lam"])
+    bad = max(abs(cents(math.sqrt(lw[1] / lw[0]), 4)), abs(cents(math.sqrt(lw[2] / lw[0]), 10)))
+    ok4 = check("M1 rejects a shallower cut", bad > 0.1, f"depth 0.58 is {bad:.1f} cents out")
+    out["M1"] = {"plain_bar_cents": err, "cut_vs_scipy_cents": e_ref, "tuning_cents": tune, "wrong_cut_cents": bad, "pass": ok1 and ok2 and ok3 and ok4}
+
+    # ---- M2: one strike against the reference
+    cases = [(440.0, 0.5, "off", 48000), (220.0, 1.0, "center", 48000), (880.0, 0.0, "edge", 48000), (1760.0, 0.25, "off", 48000),
+             (110.0, 0.5, "off", 48000), (349.2, 0.6, "node", 48000), (523.25, 0.6, "off", 16000), (261.63, 0.8, "center", 16000)]
+    worst, rows = -999.0, []
+    for f1, hard, spot, sr in cases:
+        x = R.spot(C, S, spot)
+        r = page.evaluate(JS_NOTE, [f1, hard, x, sr, False])
+        y, I = R.note(C, S, f1, hard, x, sr)
+        res = resid_db(np.array(r["out"]), y)
+        fine = np.arange(0, C["lift1"], 1e-6)
+        Ff = np.array([I["Cn"]["force"](t, I["Cn"]["sol"].sol(t)) for t in fine])
+        on = np.nonzero(Ff > 0)[0]
+        ct = fine[on[-1]] - fine[on[0]] + 1e-6
+        imp = float(np.sum(Ff) * 1e-6)
+        g = R.level(C, S, y, I)
+        okc = (res <= -60 and len(r["out"]) == len(y) and abs(r["contact"] - ct) <= 3e-6 and abs(r["maxF"] / Ff.max() - 1) < 0.005
+               and abs(r["impulse"] / imp - 1) < 0.001 and abs(r["gain"] / g - 1) < 0.001 and abs(r["as"] / I["T"]["a_s"] - 1) < 1e-6)
+        if not okc:
+            print("   parts:", res <= -60, len(r["out"]) == len(y), abs(r["contact"] - ct), r["maxF"] / Ff.max() - 1, r["impulse"] / imp - 1, r["gain"] / g - 1, r["as"] / I["T"]["a_s"] - 1)
+        worst = max(worst, res)
+        rows.append({"f": f1, "hard": hard, "spot": spot, "sr": sr, "residual_db": res, "contact_ms": r["contact"] * 1000, "peak_force_N": r["maxF"], "pass": bool(okc)})
+        check(f"M2 {f1:6.1f} Hz mallet {hard:.2f} {spot:6s} {sr // 1000}k", okc, f"residual {res:7.1f} dB, contact {r['contact'] * 1000:.3f} ms (ref {ct * 1000:.3f}), impulse off {abs(r['impulse'] / imp - 1) * 100:.4f} %")
+    # a reference with a mallet 2 % stiffer has to be told apart
+    Cw = dict(C, kHard=C["kHard"] * 1.02, kSoft=C["kSoft"] * 1.02)
+    f1, hard, spot, sr = cases[0]
+    yw, _ = R.note(Cw, S, f1, hard, R.spot(C, S, spot), sr)
+    bad = resid_db(np.array(page.evaluate(JS_NOTE, [f1, hard, R.spot(C, S, spot), sr, False])["out"]), yw)
+    okr = check("M2 rejects a 2 % stiffer mallet", bad > -60, f"residual {bad:.1f} dB")
+    eworst = 0.0
+    for f1, hard, spot in ((440.0, 0.5, "off"), (1760.0, 1.0, "edge"), (110.0, 0.0, "center"), (880.0, 0.3, "node")):
+        r = page.evaluate(JS_NOTE, [f1, hard, R.spot(C, S, spot), 48000, True])
+        eworst = max(eworst, abs(r["energy"] / r["energy0"] - 1))
+    oke = check("M2 energy, losses off", eworst <= 1e-4, f"worst change {eworst * 100:.5f} %")
+    ct = [page.evaluate(JS_NOTE, [440.0, ti / 15, 0.4, 48000, False])["contact"] for ti in range(16)]
+    okm = check("M2 harder mallets leave sooner", all(a > b for a, b in zip(ct, ct[1:])), f"{ct[0] * 1000:.2f} ms down to {ct[-1] * 1000:.2f} ms over the 16 mallets")
+    r = page.evaluate(JS_NOTE, [440.0, 0.6, 0.5, 48000, False])
+    okn = check("M2 center kills the 4x partial", db(r["m2"] / r["m1"]) <= -100, f"{db(r['m2'] / r['m1']):.0f} dB")
+    r2 = page.evaluate(JS_NOTE, [440.0, 0.6, 0.4, 48000, False])
+    okn2 = check("M2 ... and off center does not", db(r2["m2"] / r2["m1"]) > -100, f"{db(r2['m2'] / r2['m1']):.0f} dB")
+    out["M2"] = {"cases": rows, "worst_residual_db": worst, "stiffer_mallet_residual_db": bad, "energy_worst": eworst, "contact_ms_by_mallet": [c * 1000 for c in ct],
+                 "pass": all(q["pass"] for q in rows) and okr and oke and okm and okn and okn2}
+
+    # ---- M3: through the engine
+    presets = page.evaluate("() => window.PhaseDesk.clone(window.PhaseDesk.PRESETS)")
+
+    def patch(**kw):
+        p = dict(presets["classic"], tempo=80, root=65, pattern=[0] + [None] * 15)
+        p.update({k: v for k, v in kw.items() if k not in ("v0", "v1")})
+        p["voices"] = [dict(v) for v in p["voices"]]
+        for i, extra in ((0, kw.get("v0", {})), (1, kw.get("v1", {}))):
+            p["voices"][i] = dict(dict(p["voices"][i], inst="marimba", tone=0.6, spot="off", decay=3.0), **extra)
+        return p
+
+    F0 = 440 * 2 ** ((65 - 69) / 12)
+    B = R.bar(C, S, F0); T = R.tube(C, S, B, F0)
+    law = [T["a_s"], B["al"][1], B["al"][2]]
+    m3 = {}
+
+    # the first note, sample for sample, and the plain measurements
+    info = run(page, "render", {"name": "ml", "patch": patch(v1={"on": False}), "dur": 13, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_0")
+    ev = [e for e in info["log"] if e[0] == 0 and e[4] >= 0]
+    y, I = R.note(C, S, F0, 0.6, 0.4, SR)
+    y = y * R.level(C, S, y, I)
+    n0 = int(round(ev[0][1] * SR))
+    res = resid_db(x[n0:n0 + int(0.5 * SR)].astype(np.float64), y[:int(0.5 * SR)])
+    ok_a = check("M3 first note equals reference", res <= -60, f"residual {res:.1f} dB over 0.5 s")
+    late = []
+    for e in ev:
+        k = int(round(e[1] * SR))
+        first = np.nonzero(np.abs(x[k - 200:k + 2000]) > 1e-5)[0][0] - 200
+        late.append(first / SR * 1000)
+    ok_b = check("M3 onsets", all(0 <= v <= 1 for v in late), f"{len(late)} notes, first sound {min(late):.3f} to {max(late):.3f} ms after the schedule")
+    t0 = ev[0][1]
+    meas = [partial(x, SR, F0, t0 + 0.15, t0 + 0.7, 0.03), partial(x, SR, 4 * F0, t0 + 0.03, t0 + 0.25, 0.01), partial(x, SR, 10 * F0, t0 + 0.015, t0 + 0.07, 0.004)]
+    pc = [cents(meas[i][0], F0 * (1, 4, 10)[i]) for i in range(3)]
+    dc = [meas[i][1] / law[i] - 1 for i in range(3)]
+    ok_c = check("M3 partials 1, 4, 10", max(abs(v) for v in pc) <= 1, f"off by {pc[0]:+.3f}, {pc[1]:+.3f}, {pc[2]:+.3f} cents")
+    ok_d = check("M3 decay of each partial", max(abs(v) for v in dc) <= 0.02, f"{meas[0][1]:.2f}, {meas[1][1]:.2f}, {meas[2][1]:.1f} per second; law {law[0]:.2f}, {law[1]:.2f}, {law[2]:.1f}")
+    wrong = abs(meas[0][1] / B["al"][0] - 1)
+    ok_e = check("M3 rejects the bar without its tube", wrong > 0.02, f"the bare bar's rate is {wrong * 100:.0f} % out")
+    m3["plain"] = {"residual_db": res, "onset_ms": late, "partial_cents": pc, "decay_error": dc}
+
+    # Decay as a damper
+    run(page, "render", {"name": "ml", "patch": patch(v0={"decay": 0.3}, v1={"on": False}), "dur": 7, "sr": SR, "taps": "voices"})
+    x = load("ml_0")
+    f, al = partial(x, SR, F0, t0 + 0.08, t0 + 0.26, 0.03)
+    want = math.log(1000) / 0.3
+    tail = float(np.max(np.abs(x[int((t0 + 0.33) * SR):int((t0 + 5) * SR)])))
+    ok_f = check("M3 damper at 0.30 s", abs(al / want - 1) <= 0.02 and tail == 0, f"rate {al:.2f} per second, want {want:.2f}; silent after 0.33 s: {tail == 0}")
+    m3["damper"] = {"rate": al, "want": want}
+
+    # varispeed: pitch and decay both follow the tape
+    v = 2 ** (-5 / 12)
+    info = run(page, "render", {"name": "ml", "patch": patch(varispeed=-5, v1={"on": False}), "dur": 9, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_0"); t0v = [e for e in info["log"] if e[0] == 0 and e[4] >= 0][0][1]
+    f, al = partial(x, SR, F0 * v, t0v + 0.2, t0v + 0.9, 0.04)
+    ok_g = check("M3 varispeed -5 st", abs(cents(f, F0 * v)) <= 1 and abs(al / (law[0] * v) - 1) <= 0.02, f"pitch off {cents(f, F0 * v):+.3f} cents, decay {al:.3f} per second, want {law[0] * v:.3f}")
+    m3["varispeed"] = {"cents": cents(f, F0 * v), "rate": al, "want": law[0] * v}
+
+    # Tape: a drifting voice plays sharp by the ratio it runs fast
+    p = patch(tape=True)
+    info = run(page, "render", {"name": "ml", "patch": p, "dur": 20, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_1"); ev = [e for e in info["log"] if e[0] == 1]
+    D = 30 / 80
+    worst_t, seen = 0.0, 0
+    for a, b in zip(ev, ev[1:]):
+        if a[4] < 0 or a[1] + 1.2 > 20:
+            continue
+        ratio = D / (b[1] - a[1])
+        f, _ = partial(x, SR, F0 * ratio, a[1] + 0.15, a[1] + 0.7, 0.03)
+        worst_t = max(worst_t, abs(cents(f, F0 * ratio))); seen += 1
+        sharp = cents(ratio, 1)
+    ok_h = check("M3 Tape on a drifting voice", seen >= 2 and worst_t <= 1 and sharp > 20, f"{seen} notes, {sharp:.1f} cents sharp as expected, worst error {worst_t:.3f} cents")
+    m3["tape"] = {"notes": seen, "sharp_cents": sharp, "worst_error_cents": worst_t}
+    m3["pass"] = ok_a and ok_b and ok_c and ok_d and ok_e and ok_f and ok_g and ok_h
+    out["M3"] = m3
+
+print("MALLET TEST:", "PASS" if allok else "FAIL")
+save("result_mallet", {"pass": allok, "parts": out})
