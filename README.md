@@ -6,6 +6,22 @@ Up to four voices play the same loop. A steady voice keeps the grid; a drifting 
 fast and gains one note every few seconds, so the canon slides through every alignment and comes
 back around to unison.
 
+Play it at https://riverjim-web.github.io/phase-desk/
+
+## If you cannot listen
+
+The page draws its own sound. These are the Classic preset, rendered by the page's Draw
+spectrogram key: time runs left to right in rows, pitch goes up, the steady voice is orange and
+the drifting voice is teal, and the inks darken where the two sound together.
+
+The first minute and a half, close up:
+
+![Classic, close-up: the voices start in unison and slide apart](charts/classic-close.png)
+
+The whole cycle, out and back to unison at 2:40:
+
+![Classic, long view: unison, apart, and unison again](charts/classic-long.png)
+
 ## Playing it
 
 - **The reel is the score.** Each cream mark on the tape is one step, and its distance from the hub

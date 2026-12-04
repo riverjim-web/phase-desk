@@ -168,6 +168,10 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - This is the real version; the original Phase artifact has been made private.
 - The page carries no personal names. Keep names and handles out of the page and the repo; the
   owner will add any attribution himself.
+- On 2026-12-03 the owner asked for a link from the page to the repo so agents that only fetch
+  the page can find the notes. The footer and the meta description carry it; the repo address is
+  the one place the account name appears. `charts/` holds two sample pictures of Classic for the
+  README, made with the page's own key; redraw them if the chart's look changes.
 - The credit line to "Phase, a two-voice piece by c03" stays.
 - Look: a 1970s control room. Tape deck on a brushed plate, painted console between wood cheeks,
   VU needles, handwritten console tape, knobs with colored caps, ivory keys.

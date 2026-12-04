@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phase Desk</title>
+<meta name="description" content="A tape deck and a mixing desk for a phasing canon, in one web page. Up to four voices play one loop at slightly different speeds, drift apart and come back to unison. The page can draw its own sound as a spectrogram. Source, notes and sample pictures: https://github.com/riverjim-web/phase-desk">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Reenie+Beanie&family=Courier+Prime:wght@400;700&family=Instrument+Sans:wght@400;500&display=swap">
@@ -233,6 +234,7 @@ select {
 .notes h2 { font: 400 0.8rem var(--font-legend); letter-spacing: 0.1em; text-transform: uppercase; margin: 0; }
 .notes p { margin: 0; max-width: 64ch; font: 400 1rem/1.55 var(--font-body); }
 footer { font: 400 0.8rem var(--font-typed); color: var(--muted); }
+footer a { color: inherit; }
 
 /* the chart recorder: the patch drawn on paper, one ink per channel */
 .chart { gap: 14px; }
@@ -387,7 +389,7 @@ a.key { text-decoration: none; }
     <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
   </section>
-  <footer>Phase Desk · built with Claude · December 2026</footer>
+  <footer>Phase Desk · built with Claude · December 2026 · <a href="https://github.com/riverjim-web/phase-desk">source, notes and sample charts on GitHub</a></footer>
 </div>
 
 <script>
