@@ -59,8 +59,8 @@ at each strike:
   one: the bars ring for many seconds, so Decay is the pedal; the bright partials die quickly; and each tube is tuned a
   little below its bar (a quarter of a semitone at the bottom, more higher up), so a note swells in, leans past its level and settles. Motor turns the discs in its tube mouths so the
   note pulses; each channel has its own shaft, and two at slightly different speeds drift against each other. Alloy is a preset for two of them. **Kalimba** is a steel tine clamped at one end, plucked by
-  a thumb over a small wooden box: it clinks at about 6 and 17 times its note for a moment, then sings. Tines is its preset. It has
-  not been measured against recordings yet.
+  a thumb over a small wooden box: it clinks at about 6.5 and 18 times its note for a moment, then sings. Fitted to
+  recordings of a kalimba from Tanzania. Tines is its preset.
 
 ## Building and testing
 

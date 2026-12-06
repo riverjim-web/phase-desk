@@ -51,15 +51,17 @@ const BARS = {
     disc: 0.4,
     dipole: 0.0138, // m: the path between the bar's two faces, which push the air opposite ways (fitted: with the bar's own width the bar's direct sound came out three times too strong beside its tube's)
   },
-  // A kalimba: steel tines clamped at one end over a small wooden box, plucked by a thumb. Built 2026-12-06. Nothing here has been compared with a
-  // recording: steel is from the handbook, the tine's size is typical, and the losses, the box and the thumb are guesses (CLAUDE.md).
+  // A kalimba: steel tines clamped at one end over a small wooden box, plucked by a thumb. Built 2026-12-06 and fitted the same day to 27 recorded
+  // notes of a kalimba from Tanzania (Versilian Community Sample Library, CC0; calibration/kalimba.py, kalimba_fit.py). "fitted" below means to those.
   kalimba: {
     name: 'Kalimba', kind: 'tine',
-    E: 200e9, rho: 7850, b: 0.006, h: 0.001, // spring steel (handbook); a strip 6 mm wide and 1 mm thick (chosen). Its length sets the pitch, as on the instrument: 6.8 cm at F3, 2.8 cm at C6
-    gammaB: 4, eta: 290e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (the wood's law, both numbers guessed: a tine rings about 3 s low down and its overtones a few tenths)
-    boardF: 250, boardQ: 6, // the box: one resonance, Hz and sharpness. The tine pushes on it at the bridge, and a board gives little sound below its own resonance (guessed)
-    pull: 0.0015, at: 0.96, // the thumb bends the tine down this far, m, at this share of its length, and lets go
-    tauSoft: 2e-3, tauHard: 5e-5, // how long the letting go takes, s: the soft pad of a thumb down to the edge of a nail (guessed)
+    E: 200e9, rho: 7850, b: 0.006, h: 0.001, // spring steel (handbook); a strip 6 mm wide and 1 mm thick (chosen). Its length sets the pitch, as on the instrument
+    tip: 0.094, // a weight at the tip, as a share of the tine's own (fitted: it puts the second partial at 6.5 times the note, where the recorded tines have it; a bare strip gives 6.27. Played ends are often flared)
+    // a partial dies at gammaB/2 + radK·u/(1+u) per second, u = (its frequency / radF)^radP, the note itself included (fitted to 26 decays): a low note rings 6 s, one at 1 kHz 0.4 s
+    gammaB: 2, eta: 0, radK: 38, radF: 1130, radP: 2.4,
+    boardF: 340, boardQ: 2.6, // the box: one resonance, Hz and sharpness (fitted to how strong the second partial starts beside the note; below the box's resonance the note itself is weak, so the lowest tines clink more than they sing)
+    pull: 0.0015, at: 0.96, // the thumb bends the tine down this far, m, at this share of its length, and lets go (chosen)
+    tauSoft: 2e-3, tauHard: 2e-5, // how long the letting go takes, s: the soft pad of a thumb (guessed) down to a nail (fitted: the recorded plucks let go at once, as far as the fit can tell)
   },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
@@ -342,15 +344,19 @@ function barRender(id, f1, hard, x, sr, opt) {
 
 /* a tine: a strip clamped at one end, bent at the tip and let go */
 // A clamped strip's modes are known in closed form: frequencies go as the squares of the roots of cos(x)·cosh(x) = -1, which puts the partials at
-// 1, 6.27 and 17.55 times the note. The shapes are normalised so that the mean of shape² along the strip is 1.
+// 1, 6.27 and 17.55 times the note for a bare strip. Each shape's own mass (the mean of shape² along the strip, plus the tip's weight) is kept beside it.
 const TINE_MODES = 6;
 const TINE = (() => {
-  const g = (x) => Math.cos(x) * Math.cosh(x) + 1, out = [];
+  // with a weight mu at the tip the roots are those of 1 + cos·cosh + mu·x·(cos·sinh - sin·cosh) = 0, and a mode's mass gains mu·shape(tip)²
+  const mu = BARS.kalimba.tip, g = (x) => 1 + Math.cos(x) * Math.cosh(x) + mu * x * (Math.cos(x) * Math.sinh(x) - Math.sin(x) * Math.cosh(x)), out = [];
   for (let n = 0; n < TINE_MODES; n++) {
-    let a = n * Math.PI + 0.5, b = (n + 1) * Math.PI;
+    let a = n * Math.PI + 0.3, b = (n + 1) * Math.PI + 0.3;
     for (let it = 0; it < 80; it++) { const m = (a + b) / 2; if (g(a) * g(m) <= 0) b = m; else a = m; }
     const beta = (a + b) / 2;
-    out.push({ beta, sigma: (Math.cosh(beta) + Math.cos(beta)) / (Math.sinh(beta) + Math.sin(beta)) });
+    const sigma = (Math.cosh(beta) + Math.cos(beta)) / (Math.sinh(beta) + Math.sin(beta)), f = (xi) => { const u = beta * xi; return Math.cosh(u) - Math.cos(u) - sigma * (Math.sinh(u) - Math.sin(u)); };
+    let m = 0; const N = 4000;
+    for (let j = 0; j <= N; j++) { const v = f(j / N); m += v * v * (j === 0 || j === N ? 1 : j % 2 ? 4 : 2); }
+    out.push({ beta, sigma, mass: m / (3 * N) + mu * f(1) * f(1) });
   }
   return out;
 })();
@@ -366,13 +372,13 @@ function tineRender(id, f1, hard, x, sr, opt) {
   const w = new Float64Array(n), al = new Float64Array(n), D = new Float64Array(n);
   const box = (f) => { const u = f / C.boardF; return (u * u) / Math.sqrt((1 - u * u) * (1 - u * u) + (u / C.boardQ) * (u / C.boardQ)); };
   for (let i = 0; i < n; i++) {
-    w[i] = w1 * (TINE[i].beta / b1) * (TINE[i].beta / b1); al[i] = C.gammaB / 2 + (C.eta * w[i] * w[i]) / 2;
+    w[i] = w1 * (TINE[i].beta / b1) * (TINE[i].beta / b1); const u = Math.pow(w[i] / (2 * Math.PI * C.radF), C.radP); al[i] = C.gammaB / 2 + (C.eta * w[i] * w[i]) / 2 + (C.radK * u) / (1 + u);
     D[i] = w[i] / (2 * Math.PI) < 0.45 * sr ? box(w[i] / (2 * Math.PI)) * 2 * TINE[i].sigma * Math.pow(TINE[i].beta, 3) : 0;   // push on the bridge for one unit of that mode, through the box
   }
   const ring = Math.min(BAR_MAXLEN, Math.log(2000) / al[0]), ntot = opt.len || Math.ceil(ring * sr), out = new Float64Array(ntot);
   for (let i = 0; i < n; i++) {
     if (!D[i]) continue;
-    const G = (tinePhi(i, x) * F0) / mass, P = G / (1 / (tau * tau) - (2 * al[i]) / tau + w[i] * w[i]), A = G / (w[i] * w[i]) - P;
+    const G = (tinePhi(i, x) * F0) / (mass * TINE[i].mass), P = G / (1 / (tau * tau) - (2 * al[i]) / tau + w[i] * w[i]), A = G / (w[i] * w[i]) - P;
     const wd = Math.sqrt(w[i] * w[i] - al[i] * al[i]), B = (P / tau + al[i] * A) / wd, k = D[i] / w[i];
     const cc = -al[i] * A + wd * B, ss = -al[i] * B - wd * A, stop = Math.min(ntot, Math.ceil((16 / al[i]) * sr));
     for (let j = 0; j < ntot; j++) {
@@ -383,7 +389,7 @@ function tineRender(id, f1, hard, x, sr, opt) {
   // level: a pluck let go at once at the usual place would put the note itself at 0.2; a note that would pass 0.5 is turned down whole
   let peak = 0;
   for (let j = 0; j < ntot; j++) { const v = Math.abs(out[j]); if (v > peak) peak = v; }
-  let gain = 0.2 / Math.abs((D[0] * tinePhi(0, C.at) * 3 * EI * C.pull) / (Math.pow(C.at * L, 3) * mass * w[0] * w[0]));
+  let gain = 0.2 / Math.abs((D[0] * tinePhi(0, C.at) * 3 * EI * C.pull) / (Math.pow(C.at * L, 3) * mass * TINE[0].mass * w[0] * w[0]));
   if (peak * gain > 0.5) gain = 0.5 / peak;
   return { out, tubeOut: null, gain, peak, as: al[0], L, w, al, D, tau };
 }

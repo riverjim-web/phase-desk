@@ -40,8 +40,8 @@ What is checked, and the pass lines (fixed before running):
              note equals the reference's bar and tube put together that way (residual below -60 dB), and not
              the same note with the wrong shaft speed or with a tube that follows at once.
  M7 kalimba  A tine is a strip clamped at one end, bent at the tip and let go. Its partials are the clamped strip's
-             (1 : 6.27 : 17.55, against the textbook roots to 0.01 cent and against the same strip solved on a grid
-             to 1 cent). A pluck equals `tine_ref.py`, where each mode is stepped through time as a differential
+             with a small weight at its tip
+             (1 : 6.50 : 18.6, against the roots of its frequency equation to 0.01 cent and against the same strip on a grid to 1 cent). A pluck equals `tine_ref.py`, where each mode is stepped through time as a differential
              equation while the page writes it in closed form (residual below -60 dB, level within 0.1 %), and not
              a thumb that lets go 5 % slower. Through the engine the first note equals the reference with the damper on.
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
@@ -477,14 +477,15 @@ with session() as page:
     # ---- M7: the kalimba
     import tine_ref as TR
     Ck = m["BARS"]["kalimba"]
-    KAL = dict(E=200e9, rho=7850, b=0.006, h=0.001, gammaB=4, eta=290e-9, boardF=250, boardQ=6, pull=0.0015, at=0.96, tauSoft=2e-3, tauHard=5e-5)   # steel from the handbook; the rest chosen or guessed, none of it measured
-    okk0 = check("M7 kalimba constants", all(Ck[k] == v for k, v in KAL.items()), "steel from the handbook; size chosen; losses, box and thumb guessed")
+    KAL = dict(E=200e9, rho=7850, b=0.006, h=0.001, tip=0.094, gammaB=2, eta=0, radK=38, radF=1130, radP=2.4, boardF=340, boardQ=2.6, pull=0.0015, at=0.96, tauSoft=2e-3, tauHard=2e-5)   # steel from the handbook, size chosen; tip, losses, box and the nail fitted (calibration/kalimba_fit.py)
+    okk0 = check("M7 kalimba constants", all(Ck[k] == v for k, v in KAL.items()), "steel from the handbook; size chosen; tip weight, losses, box and nail as fitted")
+    TR.setup(Ck["tip"])
     JS_TINE = """([f, h, x, sr]) => { const r = window.PhaseDesk.mallet.tineRender('kalimba', f, h, x, sr, {}); return { out: Array.from(r.out), gain: r.gain, w: Array.from(r.w), L: r.L }; }"""
     r = page.evaluate(JS_TINE, [440.0, 0.5, 0.96, 48000])
     rat = [r["w"][k] / r["w"][0] for k in range(3)]; book = [(TR.ROOTS[k] / TR.ROOTS[0]) ** 2 for k in range(3)]; grid = TR.grid_ratios()
     e_book = max(abs(cents(a, b)) for a, b in zip(rat, book)); e_grid = max(abs(cents(a, b)) for a, b in zip(rat, grid))
-    okk1 = check("M7 a clamped strip's partials", e_book <= 0.01 and e_grid <= 1, f"1 : {rat[1]:.3f} : {rat[2]:.2f}; textbook roots within {e_book:.1e} cents, the strip on a grid within {e_grid:.2f}")
-    okk1b = check("M7 rejects a free bar's partials", abs(cents(rat[1], 2.756)) > 1, f"a bar free at both ends would ring at 2.76, {abs(cents(rat[1], 2.756)):.0f} cents away")
+    okk1 = check("M7 a clamped strip's partials", e_book <= 0.01 and e_grid <= 1, f"1 : {rat[1]:.3f} : {rat[2]:.2f} with the fitted weight at the tip; the frequency equation's roots within {e_book:.1e} cents, the strip on a grid within {e_grid:.2f}")
+    okk1b = check("M7 rejects a bare strip's partials", abs(cents(rat[1], 6.267)) > 1, f"without the weight the second partial would be at 6.27, {abs(cents(rat[1], 6.267)):.0f} cents away")
     rows8, worst8 = [], -999.0
     for midi, hard, xk in ((53, 0.2, 0.96), (69, 0.6, 0.96), (84, 0.9, 0.9)):
         f1 = 440 * 2 ** ((midi - 69) / 12)

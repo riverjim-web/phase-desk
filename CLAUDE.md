@@ -164,21 +164,24 @@ Left out: a disc also retunes its tube and changes what it draws
 from the bar; the smoothing ignores that the tube sits off its bar's pitch; the motor does not
 follow Tape's drift; how much a disc covers was not measured.
 
-**Kalimba.** `inst: 'kalimba'` is a third entry in `BARS`, marked `kind: 'tine'`, and goes
+**Kalimba.** `inst: 'kalimba'` is a third entry in `BARS`, marked `kind: 'tine'`. It goes
 through the same tape library and engine path as the bars, but its strike is made by
-`tineRender()`, not `barRender()`. Built 2026-12-06. A tine is a uniform steel strip clamped at
-one end. Its modes are in closed form (`TINE`: roots of cos x cosh x = -1, so the partials are
-1 : 6.27 : 17.55; six modes kept), and its length follows from the pitch (6.8 cm at F3, 2.8 cm
-at C6). The thumb holds the tine bent by a force near the tip (`at`, `pull`) and the force dies
-away as `exp(-t/tau)`; each mode starts at rest in its bent place and its answer is written in
-closed form. `tau` runs from `tauSoft` (2 ms, the pad of a thumb) to `tauHard` (0.05 ms, a
-nail) along the Tone knob, which is labelled Thumb. The sound is the push of the tine's root on
-the bridge, each mode weighted by the box's one resonance (`boardF`, `boardQ`: little sound
-below it), taken as the mode's speed so that the note starts from zero. The slow part of the
-push, the thumb letting go, is kept: it is the small thump at the start. Losses are the wood's
-law with guessed numbers. Level: a pluck let go at once would put the note itself at 0.2.
-Strike at is hidden (a tine is plucked at its tip); Strokes varies the depth and the place a
-little; Decay is a damper. Tines is the preset. No recording has been compared with any of it.
+`tineRender()`, not `barRender()`. Built 2026-12-06 and fitted the same day to recordings (see
+"Not yet verified"). A tine is a uniform steel strip clamped at one end with a small weight at
+its tip (`tip`, 0.094 of the strip's own). Its modes are in closed form (`TINE`: the roots of
+1 + cos·cosh + tip·x·(cos·sinh - sin·cosh) = 0, so the partials are 1 : 6.50 : 18.6; six modes
+kept, each with its own mass), and its length follows from the pitch (6.3 cm at F3). The thumb
+holds the tine bent by a force near the tip (`at`, `pull`) and the force dies away as
+`exp(-t/tau)`; each mode starts at rest in its bent place and its answer is written in closed
+form. `tau` runs from `tauSoft` (2 ms, the pad of a thumb, guessed) to `tauHard` (0.02 ms, a
+nail, fitted) along the Tone knob, which is labelled Thumb. The sound is the push of the tine's
+root on the bridge, each mode weighted by the box's one resonance (`boardF` 340 Hz, `boardQ`
+2.6: little sound below it), taken as the mode's speed so that the note starts from zero. The
+slow part of the push, the thumb letting go, is kept: it is the small thump at the start.
+Every partial, the note included, dies by the vibraphone's kind of law: a floor, a rise and a
+plateau (`gammaB`, `radK`, `radF`, `radP`). Level: a pluck let go at once would put the note
+itself at 0.2. Strike at is hidden (a tine is plucked at its tip); Strokes varies the depth and
+the place a little; Decay is a damper. Tines is the preset, plucked with the nail as recorded.
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -370,15 +373,31 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   the note on average (Alloy's master went from -4.5 to 0 to make up for it). The first try, 0.7,
   pulsed 20 dB deep. `IIRFilterNode` is needed; without it the motor is silently off. Not tried
   on a phone: a motor note is two sources and Alloy peaked at 50 live sources in the level test.
-- **The kalimba.** Built 2026-12-06 and proven only against its reference (`tests/tine_ref.py`
-  steps each mode through time as a differential equation; the page's closed form agrees to
-  -186 dB). Nobody has heard it and nothing in it is fitted. From the handbook: steel. Chosen: a
-  6 mm by 1 mm strip. Guessed: how fast partials die (`gammaB` 4, `eta` 290 ns: about 3 s for a
-  low note, a few tenths for its overtones), the box (one resonance at 250 Hz, Q 6), how far and
-  where the thumb bends the tine, and how long it takes to let go. Real tines are held between
-  a bridge and a pressure bar, not clamped dead, and makers' overtones often sit below 6.27;
-  that, the tine's buzzers and the box's air and sound hole are not modelled. A set of single
-  recorded notes would let it be fitted like the other two (a download needs the owner's yes).
+- **The kalimba.** Built 2026-12-06 on guessed constants and compared with recordings the same
+  day: 27 single notes of a kalimba from Tanzania, 102 Hz to 2.3 kHz (Versilian Community Sample
+  Library, CC0, github.com/sgossner/VCSL; the owner approved the search and download; 46.5 MB
+  with a second set, "Kalimba, Kenya", that was downloaded and not used; not in the repo).
+  `calibration/kalimba.py` measures them (`vcsl_kalimba.json`), `kalimba_fit.py` fits. Nobody
+  has heard either version. The page's closed form agrees with `tests/tine_ref.py`, which steps
+  each mode through time, to -175 dB. What the recordings showed, and what was fitted:
+  - The files are named an octave below what sounds, and the instrument is not in equal
+    temperament (notes sit up to 60 cents off their names). The page plays equal temperament.
+  - Second partial: 6.50 times the note in the median below 900 Hz (quartiles 6.42 and 6.54),
+    not a bare clamped strip's 6.27; the third about 17.9. A weight of 0.094 of the tine's own
+    at its tip gives 6.50 and 18.6. Above 900 Hz the recorded ratio falls to 5.4 to 6.1; the
+    model keeps 6.50 everywhere.
+  - Ring (to -60 dB): about 7 s at 100 to 140 Hz, 4 s near 200, 2 to 3 s at 270 to 560, half a
+    second above 600. The guess had 3 s at the bottom. The fitted law (26 decays of notes and
+    second partials) misses by a factor of 1.3 in the median; the guess missed by 1.85.
+  - Second partial at the start, beside the note: 17 to 26 dB louder than the note on the four
+    lowest tines, about level near 160 to 200 Hz, 10 to 30 dB below from 240 Hz up. A box
+    resonance at 340 Hz with sharpness 2.6 and a thumb that lets go at once fit it to 6.5 dB
+    in the median (the guess: 23 dB). The model's lowest tines are still less clinky than the
+    recorded ones (+13 against +26 dB at 102 Hz). The fit ran the letting-go time to the
+    shortest it was allowed (0.02 ms), so it says only that the recorded plucks were sharp.
+  Not modelled: other tines ringing along after a pluck (plain in the recordings), buzzers, the
+  box's air and sound hole, how a tine is really held (between a bridge and a bar). Still a
+  guess or a choice: the soft end of Thumb, the strip's size, where and how far the thumb bends.
 - **Coupling, asked about on 2026-12-04** (on a guitar model most of the life came from coupling
   between parts). Here the bar and its tube are coupled both ways: the tube shortens the bar's
   ring. Not modelled: a mallet landing on a bar that is still moving (notes add up as recordings,

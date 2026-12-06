@@ -196,7 +196,7 @@ with sync_playwright() as p:
     page.locator("label:has(#preset-tines)").scroll_into_view_if_needed()
     page.locator("label:has(#preset-tines)").tap()
     page.wait_for_timeout(900)
-    expect(txt("#lg-tone") == "Thumb" and txt("#toneOut") == "tip 9" and page.locator("#inst-kalimba").is_checked() and not page.locator("#spot-center").is_visible() and page.locator("#strokes-varied").is_visible(), "Tines loads two kalimbas: thumb " + txt("#toneOut") + ", no Strike at")
+    expect(txt("#lg-tone") == "Thumb" and txt("#toneOut") == "nail 15" and page.locator("#inst-kalimba").is_checked() and not page.locator("#spot-center").is_visible() and page.locator("#strokes-varied").is_visible(), "Tines loads two kalimbas: thumb " + txt("#toneOut") + ", no Strike at")
     page.locator("label:has(#preset-alloy)").scroll_into_view_if_needed()
     page.locator("label:has(#preset-alloy)").tap()
     page.wait_for_timeout(900)

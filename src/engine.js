@@ -147,12 +147,12 @@ const PRESETS = {
   tines: {
     tempo: 126, root: 60, scale: 'major', pattern: [0, 4, 2, 7, 5, 9, 4, 6, 2, 7, 3, 8], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
-      V({ on: true, drift: 0, pan: -0.5, level: 0, inst: 'kalimba', tone: 0.6, decay: 2.2, send: 0.3 }),
-      V({ on: true, drift: 26, pan: 0.5, level: 0, inst: 'kalimba', tone: 0.6, decay: 2.2, send: 0.3 }),
-      V({ drift: 40, pan: 0, level: -4, inst: 'kalimba', tone: 0.33, decay: 2.2, send: 0.3 }),
+      V({ on: true, drift: 0, pan: -0.5, level: 0, inst: 'kalimba', tone: 1, decay: 2.2, send: 0.3 }),
+      V({ on: true, drift: 26, pan: 0.5, level: 0, inst: 'kalimba', tone: 1, decay: 2.2, send: 0.3 }),
+      V({ drift: 40, pan: 0, level: -4, inst: 'kalimba', tone: 0.6, decay: 2.2, send: 0.3 }),
       V({ drift: 18, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
     ],
-    result: RES({ mute: false, level: -12, oct: 1, inst: 'kalimba', tone: 0.8, decay: 1, send: 0.35 }),
+    result: RES({ mute: false, level: -12, oct: 1, inst: 'kalimba', tone: 1, decay: 1, send: 0.35 }),
     master: { level: -4.7, roomSize: 1.8, roomDamp: 0.5 },
   },
   alloy: {
