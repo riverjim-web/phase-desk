@@ -51,6 +51,16 @@ const BARS = {
     disc: 0.4,
     dipole: 0.0138, // m: the path between the bar's two faces, which push the air opposite ways (fitted: with the bar's own width the bar's direct sound came out three times too strong beside its tube's)
   },
+  // A kalimba: steel tines clamped at one end over a small wooden box, plucked by a thumb. Built 2026-12-06. Nothing here has been compared with a
+  // recording: steel is from the handbook, the tine's size is typical, and the losses, the box and the thumb are guesses (CLAUDE.md).
+  kalimba: {
+    name: 'Kalimba', kind: 'tine',
+    E: 200e9, rho: 7850, b: 0.006, h: 0.001, // spring steel (handbook); a strip 6 mm wide and 1 mm thick (chosen). Its length sets the pitch, as on the instrument: 6.8 cm at F3, 2.8 cm at C6
+    gammaB: 4, eta: 290e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (the wood's law, both numbers guessed: a tine rings about 3 s low down and its overtones a few tenths)
+    boardF: 250, boardQ: 6, // the box: one resonance, Hz and sharpness. The tine pushes on it at the bridge, and a board gives little sound below its own resonance (guessed)
+    pull: 0.0015, at: 0.96, // the thumb bends the tine down this far, m, at this share of its length, and lets go
+    tauSoft: 2e-3, tauHard: 5e-5, // how long the letting go takes, s: the soft pad of a thumb down to the edge of a nail (guessed)
+  },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
 // stays on a bar for about 4 ms. The force goes as the squeeze to a power: 1.5 for the hard ball (Hertz, as cited), rising in a straight line to pSoft for the
@@ -330,6 +340,55 @@ function barRender(id, f1, hard, x, sr, opt) {
   return { out, tubeOut: tube, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * vIn * vIn, q, p };
 }
 
+/* a tine: a strip clamped at one end, bent at the tip and let go */
+// A clamped strip's modes are known in closed form: frequencies go as the squares of the roots of cos(x)·cosh(x) = -1, which puts the partials at
+// 1, 6.27 and 17.55 times the note. The shapes are normalised so that the mean of shape² along the strip is 1.
+const TINE_MODES = 6;
+const TINE = (() => {
+  const g = (x) => Math.cos(x) * Math.cosh(x) + 1, out = [];
+  for (let n = 0; n < TINE_MODES; n++) {
+    let a = n * Math.PI + 0.5, b = (n + 1) * Math.PI;
+    for (let it = 0; it < 80; it++) { const m = (a + b) / 2; if (g(a) * g(m) <= 0) b = m; else a = m; }
+    const beta = (a + b) / 2;
+    out.push({ beta, sigma: (Math.cosh(beta) + Math.cos(beta)) / (Math.sinh(beta) + Math.sin(beta)) });
+  }
+  return out;
+})();
+const tinePhi = (n, xi) => { const m = TINE[n], u = m.beta * xi; return Math.cosh(u) - Math.cos(u) - m.sigma * (Math.sinh(u) - Math.sin(u)); };
+// One pluck. The thumb holds the tine bent by a force at one point, then the force dies away as exp(-t/tau). Each mode starts at rest in its bent
+// place and answers that in closed form. The sound is the push of the tine's root on the bridge, mode by mode, through the box's one resonance.
+function tineRender(id, f1, hard, x, sr, opt) {
+  opt = opt || {};
+  const C = BARS[id], n = TINE_MODES, w1 = 2 * Math.PI * f1, b1 = TINE[0].beta;
+  const L = (b1 * Math.pow((C.E * C.h * C.h) / (12 * C.rho), 0.25)) / Math.sqrt(w1), EI = (C.E * C.b * C.h * C.h * C.h) / 12;
+  const tau = Math.exp(Math.log(C.tauSoft) + clamp(hard, 0, 1) * (Math.log(C.tauHard) - Math.log(C.tauSoft)));
+  const F0 = ((3 * EI * C.pull) / Math.pow(x * L, 3)) * (opt.v || 1), mass = C.rho * C.b * C.h * L;
+  const w = new Float64Array(n), al = new Float64Array(n), D = new Float64Array(n);
+  const box = (f) => { const u = f / C.boardF; return (u * u) / Math.sqrt((1 - u * u) * (1 - u * u) + (u / C.boardQ) * (u / C.boardQ)); };
+  for (let i = 0; i < n; i++) {
+    w[i] = w1 * (TINE[i].beta / b1) * (TINE[i].beta / b1); al[i] = C.gammaB / 2 + (C.eta * w[i] * w[i]) / 2;
+    D[i] = w[i] / (2 * Math.PI) < 0.45 * sr ? box(w[i] / (2 * Math.PI)) * 2 * TINE[i].sigma * Math.pow(TINE[i].beta, 3) : 0;   // push on the bridge for one unit of that mode, through the box
+  }
+  const ring = Math.min(BAR_MAXLEN, Math.log(2000) / al[0]), ntot = opt.len || Math.ceil(ring * sr), out = new Float64Array(ntot);
+  for (let i = 0; i < n; i++) {
+    if (!D[i]) continue;
+    const G = (tinePhi(i, x) * F0) / mass, P = G / (1 / (tau * tau) - (2 * al[i]) / tau + w[i] * w[i]), A = G / (w[i] * w[i]) - P;
+    const wd = Math.sqrt(w[i] * w[i] - al[i] * al[i]), B = (P / tau + al[i] * A) / wd, k = D[i] / w[i];
+    const cc = -al[i] * A + wd * B, ss = -al[i] * B - wd * A, stop = Math.min(ntot, Math.ceil((16 / al[i]) * sr));
+    for (let j = 0; j < ntot; j++) {
+      const t = j / sr;
+      out[j] += k * ((j < stop ? Math.exp(-al[i] * t) * (cc * Math.cos(wd * t) + ss * Math.sin(wd * t)) : 0) - (P / tau) * Math.exp(-t / tau));   // the mode's speed, over its frequency
+    }
+  }
+  // level: a pluck let go at once at the usual place would put the note itself at 0.2; a note that would pass 0.5 is turned down whole
+  let peak = 0;
+  for (let j = 0; j < ntot; j++) { const v = Math.abs(out[j]); if (v > peak) peak = v; }
+  let gain = 0.2 / Math.abs((D[0] * tinePhi(0, C.at) * 3 * EI * C.pull) / (Math.pow(C.at * L, 3) * mass * w[0] * w[0]));
+  if (peak * gain > 0.5) gain = 0.5 / peak;
+  return { out, tubeOut: null, gain, peak, as: al[0], L, w, al, D, tau };
+}
+const isTine = (id) => BARS[id] && BARS[id].kind === 'tine';
+
 /* the tape library: every strike that has been asked for, at the level it will be played */
 const barTape = new Map();
 function barNote(id, midi, ti, spot, sr, hand, lean) {
@@ -338,13 +397,18 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
   let rec = barTape.get(key);
   if (rec && (rec.data || lean)) { barTape.delete(key); barTape.set(key, rec); return rec; }
   const f1 = 440 * Math.pow(2, (midi - 69) / 12);
-  let x = spotOf(id, spot, f1), v = MALLET.v0, gain = 0;
-  if (hand) {
+  const tine = isTine(id);
+  let x = tine ? BARS[id].at : spotOf(id, spot, f1), v = tine ? 1 : MALLET.v0, gain = 0;
+  if (hand && tine) {
+    // a varied pluck: a little deeper or shallower, a little further from the tip
+    const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
+    x = Math.min(1, Math.max(0.7, x + (0.3 * h[1]) / base.L)); v *= h[0]; gain = base.gain;
+  } else if (hand) {
     // a varied stroke is set at the level of the plain one, so a harder stroke is louder as well as brighter
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
     x = Math.min(0.98, Math.max(0.02, x + h[1] / base.L)); v *= h[0]; gain = base.gain;
   }
-  const split = !!BARS[id].disc, r = barRender(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
+  const split = !!BARS[id].disc, r = (tine ? tineRender : barRender)(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
   if (!hand) gain = r.gain;
   const fade = Math.min(n, Math.round(0.005 * sr));
   for (let k = 0; k < n; k++) { const e = gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1); data[k] = r.out[k] * e; if (tube) tube[k] = r.tubeOut[k] * e; }
@@ -375,5 +439,5 @@ function barTubeRate(id, midi) {
 const hasMotor = (o) => !!(o && BARS[o.inst] && BARS[o.inst].disc && o.motor > 0);
 const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
 // solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note
-function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o)) barShape(o.inst); }
+function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o) && !isTine(o.inst)) barShape(o.inst); }
 

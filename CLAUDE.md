@@ -14,7 +14,7 @@ in headless Chrome. Read "Not yet verified" before trusting anything about how i
 index.html        built page, one self-contained file; this is what Pages serves
 build.py          concatenates src/ into index.html
 src/head.html     doctype, CSS, body markup, opening <script>
-src/mallet.js     the marimba and the vibraphone: bar, mallet and tube, modelled; renders each strike once and keeps it
+src/mallet.js     the marimba, the vibraphone and the kalimba, modelled; renders each strike once and keeps it
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
@@ -164,6 +164,22 @@ Left out: a disc also retunes its tube and changes what it draws
 from the bar; the smoothing ignores that the tube sits off its bar's pitch; the motor does not
 follow Tape's drift; how much a disc covers was not measured.
 
+**Kalimba.** `inst: 'kalimba'` is a third entry in `BARS`, marked `kind: 'tine'`, and goes
+through the same tape library and engine path as the bars, but its strike is made by
+`tineRender()`, not `barRender()`. Built 2026-12-06. A tine is a uniform steel strip clamped at
+one end. Its modes are in closed form (`TINE`: roots of cos x cosh x = -1, so the partials are
+1 : 6.27 : 17.55; six modes kept), and its length follows from the pitch (6.8 cm at F3, 2.8 cm
+at C6). The thumb holds the tine bent by a force near the tip (`at`, `pull`) and the force dies
+away as `exp(-t/tau)`; each mode starts at rest in its bent place and its answer is written in
+closed form. `tau` runs from `tauSoft` (2 ms, the pad of a thumb) to `tauHard` (0.05 ms, a
+nail) along the Tone knob, which is labelled Thumb. The sound is the push of the tine's root on
+the bridge, each mode weighted by the box's one resonance (`boardF`, `boardQ`: little sound
+below it), taken as the mode's speed so that the note starts from zero. The slow part of the
+push, the thumb letting go, is kept: it is the small thump at the start. Losses are the wood's
+law with guessed numbers. Level: a pluck let go at once would put the note itself at 0.2.
+Strike at is hidden (a tine is plucked at its tip); Strokes varies the depth and the place a
+little; Decay is a damper. Tines is the preset. No recording has been compared with any of it.
+
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
 rate-limited to one per 0.35 s and crossfaded over 0.15 s.
@@ -218,7 +234,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
-| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; with the motor on, a note through the engine against the reference's bar and tube put together through the two gates; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; with the motor on, a note through the engine against the reference's bar and tube put together through the two gates; the kalimba's partials against the textbook roots and against the same strip on a grid, its pluck against `tine_ref.py`, alone and through the engine; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood, and the Motor on Alloy; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -354,6 +370,15 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   the note on average (Alloy's master went from -4.5 to 0 to make up for it). The first try, 0.7,
   pulsed 20 dB deep. `IIRFilterNode` is needed; without it the motor is silently off. Not tried
   on a phone: a motor note is two sources and Alloy peaked at 50 live sources in the level test.
+- **The kalimba.** Built 2026-12-06 and proven only against its reference (`tests/tine_ref.py`
+  steps each mode through time as a differential equation; the page's closed form agrees to
+  -186 dB). Nobody has heard it and nothing in it is fitted. From the handbook: steel. Chosen: a
+  6 mm by 1 mm strip. Guessed: how fast partials die (`gammaB` 4, `eta` 290 ns: about 3 s for a
+  low note, a few tenths for its overtones), the box (one resonance at 250 Hz, Q 6), how far and
+  where the thumb bends the tine, and how long it takes to let go. Real tines are held between
+  a bridge and a pressure bar, not clamped dead, and makers' overtones often sit below 6.27;
+  that, the tine's buzzers and the box's air and sound hole are not modelled. A set of single
+  recorded notes would let it be fitted like the other two (a download needs the owner's yes).
 - **Coupling, asked about on 2026-12-04** (on a guitar model most of the life came from coupling
   between parts). Here the bar and its tube are coupled both ways: the tube shortens the bar's
   ring. Not modelled: a mallet landing on a bar that is still moving (notes add up as recordings,
@@ -394,7 +419,7 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   the one place the account name appears. `charts/` holds sample pictures for the README (Classic
   twice, Rosewood once, Alloy once), made with the page's own key; redraw them if the chart's look changes.
 - On 2026-12-04 the owner asked for physically modelled mallet instruments and agreed the order:
-  marimba first (done), then vibraphone (built and fitted to recordings the same day; no motor yet), then claves or woodblock. He also agreed that on a mallet
+  marimba first (done), then vibraphone (built and fitted to recordings the same day; no motor yet), then claves or woodblock. On 2026-12-06, asked which idiophone next, the owner chose the kalimba over claves because it was the one I said I would most enjoy; claves or woodblock are still open. He also agreed that on a mallet
   channel Tone becomes the mallet and Strike becomes where on the bar it lands. Design choice made
   then: a strike is modelled once and kept like a recording, which suits the tape desk and is cheap
   on a phone.

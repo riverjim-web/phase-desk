@@ -39,6 +39,11 @@ What is checked, and the pass lines (fixed before running):
              opening twice: as it is, and smoothed at the rate that tube answers. Through the engine the first
              note equals the reference's bar and tube put together that way (residual below -60 dB), and not
              the same note with the wrong shaft speed or with a tube that follows at once.
+ M7 kalimba  A tine is a strip clamped at one end, bent at the tip and let go. Its partials are the clamped strip's
+             (1 : 6.27 : 17.55, against the textbook roots to 0.01 cent and against the same strip solved on a grid
+             to 1 cent). A pluck equals `tine_ref.py`, where each mode is stepped through time as a differential
+             equation while the page writes it in closed form (residual below -60 dB, level within 0.1 %), and not
+             a thumb that lets go 5 % slower. Through the engine the first note equals the reference with the damper on.
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
  Each part includes a wrong input that has to fail.
 """
@@ -468,6 +473,37 @@ with session() as page:
         rows7.append({"midi": root, "motor": motor, "residual_db": res, "wrong_speed_db": bad_speed, "no_lag_db": bad_lag, "pass": bool(okr)})
         check(f"M6 midi {root} at {motor:.0f} pulses a second", okr, f"residual {res:.1f} dB over 2.3 s; a shaft 2 % fast {bad_speed:.1f} dB, a tube that follows at once {bad_lag:.1f} dB; tube answers at {Tv['a_f'] - Tv['a_s']:.0f} a second")
     out["M6"] = {"notes": rows7, "worst_residual_db": worst7, "pass": okm0 and all(q["pass"] for q in rows7)}
+
+    # ---- M7: the kalimba
+    import tine_ref as TR
+    Ck = m["BARS"]["kalimba"]
+    KAL = dict(E=200e9, rho=7850, b=0.006, h=0.001, gammaB=4, eta=290e-9, boardF=250, boardQ=6, pull=0.0015, at=0.96, tauSoft=2e-3, tauHard=5e-5)   # steel from the handbook; the rest chosen or guessed, none of it measured
+    okk0 = check("M7 kalimba constants", all(Ck[k] == v for k, v in KAL.items()), "steel from the handbook; size chosen; losses, box and thumb guessed")
+    JS_TINE = """([f, h, x, sr]) => { const r = window.PhaseDesk.mallet.tineRender('kalimba', f, h, x, sr, {}); return { out: Array.from(r.out), gain: r.gain, w: Array.from(r.w), L: r.L }; }"""
+    r = page.evaluate(JS_TINE, [440.0, 0.5, 0.96, 48000])
+    rat = [r["w"][k] / r["w"][0] for k in range(3)]; book = [(TR.ROOTS[k] / TR.ROOTS[0]) ** 2 for k in range(3)]; grid = TR.grid_ratios()
+    e_book = max(abs(cents(a, b)) for a, b in zip(rat, book)); e_grid = max(abs(cents(a, b)) for a, b in zip(rat, grid))
+    okk1 = check("M7 a clamped strip's partials", e_book <= 0.01 and e_grid <= 1, f"1 : {rat[1]:.3f} : {rat[2]:.2f}; textbook roots within {e_book:.1e} cents, the strip on a grid within {e_grid:.2f}")
+    okk1b = check("M7 rejects a free bar's partials", abs(cents(rat[1], 2.756)) > 1, f"a bar free at both ends would ring at 2.76, {abs(cents(rat[1], 2.756)):.0f} cents away")
+    rows8, worst8 = [], -999.0
+    for midi, hard, xk in ((53, 0.2, 0.96), (69, 0.6, 0.96), (84, 0.9, 0.9)):
+        f1 = 440 * 2 ** ((midi - 69) / 12)
+        r = page.evaluate(JS_TINE, [f1, hard, xk, 48000]); y, g, I = TR.note(Ck, f1, hard, xk, 48000)
+        res = resid_db(np.array(r["out"]), y); okc = res <= -60 and len(r["out"]) == len(y) and abs(r["gain"] / g - 1) < 0.001
+        worst8 = max(worst8, res); rows8.append({"midi": midi, "hard": hard, "residual_db": res, "pass": bool(okc)})
+        check(f"M7 midi {midi} thumb {hard:.1f}", okc, f"residual {res:7.1f} dB over {len(y) / 48000:.2f} s; tine {I['L'] * 100:.1f} cm, let go in {I['tau'] * 1000:.2f} ms")
+        if midi == 69:
+            slow = dict(Ck, tauSoft=Ck["tauSoft"] * 1.05, tauHard=Ck["tauHard"] * 1.05); yb, _, _ = TR.note(slow, f1, hard, xk, 48000); badk = resid_db(np.array(r["out"]), yb)
+    okk2 = check("M7 rejects a slower thumb", badk > -60, f"letting go 5 % slower: residual {badk:.1f} dB")
+    pk = patch(root=69, v0={"inst": "kalimba", "decay": 1.0}, v1={"on": False})
+    info = run(page, "render", {"name": "ml", "patch": pk, "dur": 6, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_0"); ev = [e for e in info["log"] if e[0] == 0 and e[4] >= 0]; n0 = int(round(ev[0][1] * SR))
+    y, g, I = TR.note(Ck, 440.0, 0.6, 0.96, SR); tt = np.arange(len(y)) / SR
+    y = y * g * np.exp(-(math.log(1000) / 1.0 - I["a1"]) * np.minimum(tt, 1.0))
+    seg = x[n0:n0 + int(0.95 * SR)].astype(np.float64); res = resid_db(seg, y[:len(seg)])
+    okk3 = check("M7 first note through the engine", res <= -60, f"residual {res:.1f} dB over 0.95 s with the damper at 1 s")
+    out["M7"] = {"plucks": rows8, "worst_residual_db": worst8, "ratios": rat, "book_cents": e_book, "grid_cents": e_grid, "slow_thumb_db": badk, "engine_residual_db": res,
+                 "pass": okk0 and okk1 and okk1b and all(q["pass"] for q in rows8) and okk2 and okk3}
 
 print("MALLET TEST:", "PASS" if allok else "FAIL")
 save("result_mallet", {"pass": allok, "parts": out})

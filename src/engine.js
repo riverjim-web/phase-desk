@@ -144,6 +144,17 @@ const PRESETS = {
     master: { level: -3, roomSize: 1.8, roomDamp: 0.5 },
   },
   // two vibraphones with the pedal half down: aluminium bars that ring on, so the loop hangs in the air and the drift is heard as harmony
+  tines: {
+    tempo: 126, root: 60, scale: 'major', pattern: [0, 4, 2, 7, 5, 9, 4, 6, 2, 7, 3, 8], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.5, level: 0, inst: 'kalimba', tone: 0.6, decay: 2.2, send: 0.3 }),
+      V({ on: true, drift: 26, pan: 0.5, level: 0, inst: 'kalimba', tone: 0.6, decay: 2.2, send: 0.3 }),
+      V({ drift: 40, pan: 0, level: -4, inst: 'kalimba', tone: 0.33, decay: 2.2, send: 0.3 }),
+      V({ drift: 18, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
+    ],
+    result: RES({ mute: false, level: -12, oct: 1, inst: 'kalimba', tone: 0.8, decay: 1, send: 0.35 }),
+    master: { level: -4.7, roomSize: 1.8, roomDamp: 0.5 },
+  },
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
@@ -670,6 +681,6 @@ function createEngine(ctx, dest, opt) {
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE } };
 if (!document.getElementById('ring')) return;
 

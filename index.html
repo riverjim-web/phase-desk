@@ -263,6 +263,7 @@ a.key { text-decoration: none; }
       <label><input type="radio" name="preset" id="preset-machines" value="machines"><span>Two Machines</span></label>
       <label><input type="radio" name="preset" id="preset-rosewood" value="rosewood"><span>Rosewood</span></label>
       <label><input type="radio" name="preset" id="preset-alloy" value="alloy"><span>Alloy</span></label>
+      <label><input type="radio" name="preset" id="preset-tines" value="tines"><span>Tines</span></label>
     </div>
   </header>
 
@@ -347,9 +348,10 @@ a.key { text-decoration: none; }
               <label><input type="radio" name="inst" id="inst-tone" value="tone"><i></i><span>Tone</span></label>
               <label><input type="radio" name="inst" id="inst-marimba" value="marimba"><i></i><span>Marimba</span></label>
               <label><input type="radio" name="inst" id="inst-vibraphone" value="vibraphone"><i></i><span>Vibraphone</span></label>
+              <label><input type="radio" name="inst" id="inst-kalimba" value="kalimba"><i></i><span>Kalimba</span></label>
             </div>
           </div>
-          <div class="sect" data-for="vr" data-inst="bar"><span class="lg" id="lg-spot">Strike at</span>
+          <div class="sect" data-for="vr" data-inst="struck"><span class="lg" id="lg-spot">Strike at</span>
             <div class="bank" role="radiogroup" aria-labelledby="lg-spot">
               <label><input type="radio" name="spot" id="spot-center" value="center"><i></i><span>Center</span></label>
               <label><input type="radio" name="spot" id="spot-off" value="off"><i></i><span>Off center</span></label>
@@ -411,6 +413,7 @@ a.key { text-decoration: none; }
     <p>Varispeed is the speed control of a tape machine, so tempo and pitch move together. With Tape switched on, each drifting voice also plays sharp by exactly the amount it runs fast. Two tape machines phase that way, and the slow beating you hear is the drift made audible.</p>
     <p>Any channel can play a marimba in place of the plain tone: set Sound to Marimba, or load Rosewood. Nothing is sampled. The page works out a rosewood bar with an arch cut underneath, a mallet landing on it and the tube that hangs below, then keeps each strike like a recording, so Varispeed and Tape bend it as they would a tape. Mallet runs from soft yarn to hard; measured against recordings of a real marimba, concert mallets sit between 3 and 6. Strike at chooses where on the bar the mallet lands: the center leaves out the bright partial two octaves up, and the node, where the cord runs, leaves out the note itself. No two strokes of a player are alike, so with Strokes on Varied a channel plays five slightly different ones in a shuffled order, a little faster or slower and a few millimetres off the aim; the sizes are chosen, not measured. The arch tunes the low bars to ring at 4 and at 10 times the note as well; as on the real marimba it was measured against, the 10 gives way above D4 and the 4 above D#5, each sliding down as the bars get shorter. Decay becomes a damper that can shorten the bar's ring but not lengthen it. As on the real instrument, a soft mallet stays on a short bar too long to let it speak, so higher notes want harder mallets.</p>
     <p>Vibraphone is the same model with aluminium bars, half an inch thick; Alloy is a preset for two of them. It was measured against recordings of a real vibraphone, and three things came out unlike the marimba. Metal loses almost nothing inside itself, so a bar left alone rings for some fifteen seconds and Decay is the pedal: the loop hangs in the air and the drift is heard as harmony more than as rhythm. The bright partials go quickly, the higher the quicker, and leave the plain note behind. And each tube is tuned a little below its bar, as on the recorded instrument, by a quarter of a semitone at the bottom and more as the tubes get shorter, which is what lets the bar ring so long: the note swells in, leans a little past its level and settles. The recorded mallet sits near 7, landing just off the center. Here the 10 gives way above E4 and the 4 above G#5. Motor turns the discs in the tube mouths, all on one shaft, so many pulses a second: each disc covers and uncovers its tube, and since the note is nearly all tube, the note pulses while the bright strike does not. A low tube takes longer to follow than a high one. Each channel has its own shaft, so two motors a little apart in speed drift against each other as the voices do. How much a disc covers is chosen, not measured.</p>
+    <p>Kalimba is a different kind of bar: a steel tine clamped at one end, bent down at the tip by a thumb and let go, pushing on a small wooden box. Tines is a preset for two of them. A clamped strip rings at about 6 and 17 times its note, not 4 and 10, which is the glassy clink at the start of each note; those die in a few tenths of a second and leave the note. Thumb runs from the soft pad, which lets go slowly and sounds round, to the edge of a nail. Unlike the marimba and the vibraphone, this one has not been measured against recordings: its losses, its box and its thumb are guesses.</p>
     <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
     <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
@@ -474,6 +477,16 @@ const BARS = {
     // that follows at once, which is a guess at how a real one sounds (a first try at 0.7 pulsed 20 dB deep and took 7 dB off the whole note).
     disc: 0.4,
     dipole: 0.0138, // m: the path between the bar's two faces, which push the air opposite ways (fitted: with the bar's own width the bar's direct sound came out three times too strong beside its tube's)
+  },
+  // A kalimba: steel tines clamped at one end over a small wooden box, plucked by a thumb. Built 2026-12-06. Nothing here has been compared with a
+  // recording: steel is from the handbook, the tine's size is typical, and the losses, the box and the thumb are guesses (CLAUDE.md).
+  kalimba: {
+    name: 'Kalimba', kind: 'tine',
+    E: 200e9, rho: 7850, b: 0.006, h: 0.001, // spring steel (handbook); a strip 6 mm wide and 1 mm thick (chosen). Its length sets the pitch, as on the instrument: 6.8 cm at F3, 2.8 cm at C6
+    gammaB: 4, eta: 290e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (the wood's law, both numbers guessed: a tine rings about 3 s low down and its overtones a few tenths)
+    boardF: 250, boardQ: 6, // the box: one resonance, Hz and sharpness. The tine pushes on it at the bridge, and a board gives little sound below its own resonance (guessed)
+    pull: 0.0015, at: 0.96, // the thumb bends the tine down this far, m, at this share of its length, and lets go
+    tauSoft: 2e-3, tauHard: 5e-5, // how long the letting go takes, s: the soft pad of a thumb down to the edge of a nail (guessed)
   },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
@@ -754,6 +767,55 @@ function barRender(id, f1, hard, x, sr, opt) {
   return { out, tubeOut: tube, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * vIn * vIn, q, p };
 }
 
+/* a tine: a strip clamped at one end, bent at the tip and let go */
+// A clamped strip's modes are known in closed form: frequencies go as the squares of the roots of cos(x)·cosh(x) = -1, which puts the partials at
+// 1, 6.27 and 17.55 times the note. The shapes are normalised so that the mean of shape² along the strip is 1.
+const TINE_MODES = 6;
+const TINE = (() => {
+  const g = (x) => Math.cos(x) * Math.cosh(x) + 1, out = [];
+  for (let n = 0; n < TINE_MODES; n++) {
+    let a = n * Math.PI + 0.5, b = (n + 1) * Math.PI;
+    for (let it = 0; it < 80; it++) { const m = (a + b) / 2; if (g(a) * g(m) <= 0) b = m; else a = m; }
+    const beta = (a + b) / 2;
+    out.push({ beta, sigma: (Math.cosh(beta) + Math.cos(beta)) / (Math.sinh(beta) + Math.sin(beta)) });
+  }
+  return out;
+})();
+const tinePhi = (n, xi) => { const m = TINE[n], u = m.beta * xi; return Math.cosh(u) - Math.cos(u) - m.sigma * (Math.sinh(u) - Math.sin(u)); };
+// One pluck. The thumb holds the tine bent by a force at one point, then the force dies away as exp(-t/tau). Each mode starts at rest in its bent
+// place and answers that in closed form. The sound is the push of the tine's root on the bridge, mode by mode, through the box's one resonance.
+function tineRender(id, f1, hard, x, sr, opt) {
+  opt = opt || {};
+  const C = BARS[id], n = TINE_MODES, w1 = 2 * Math.PI * f1, b1 = TINE[0].beta;
+  const L = (b1 * Math.pow((C.E * C.h * C.h) / (12 * C.rho), 0.25)) / Math.sqrt(w1), EI = (C.E * C.b * C.h * C.h * C.h) / 12;
+  const tau = Math.exp(Math.log(C.tauSoft) + clamp(hard, 0, 1) * (Math.log(C.tauHard) - Math.log(C.tauSoft)));
+  const F0 = ((3 * EI * C.pull) / Math.pow(x * L, 3)) * (opt.v || 1), mass = C.rho * C.b * C.h * L;
+  const w = new Float64Array(n), al = new Float64Array(n), D = new Float64Array(n);
+  const box = (f) => { const u = f / C.boardF; return (u * u) / Math.sqrt((1 - u * u) * (1 - u * u) + (u / C.boardQ) * (u / C.boardQ)); };
+  for (let i = 0; i < n; i++) {
+    w[i] = w1 * (TINE[i].beta / b1) * (TINE[i].beta / b1); al[i] = C.gammaB / 2 + (C.eta * w[i] * w[i]) / 2;
+    D[i] = w[i] / (2 * Math.PI) < 0.45 * sr ? box(w[i] / (2 * Math.PI)) * 2 * TINE[i].sigma * Math.pow(TINE[i].beta, 3) : 0;   // push on the bridge for one unit of that mode, through the box
+  }
+  const ring = Math.min(BAR_MAXLEN, Math.log(2000) / al[0]), ntot = opt.len || Math.ceil(ring * sr), out = new Float64Array(ntot);
+  for (let i = 0; i < n; i++) {
+    if (!D[i]) continue;
+    const G = (tinePhi(i, x) * F0) / mass, P = G / (1 / (tau * tau) - (2 * al[i]) / tau + w[i] * w[i]), A = G / (w[i] * w[i]) - P;
+    const wd = Math.sqrt(w[i] * w[i] - al[i] * al[i]), B = (P / tau + al[i] * A) / wd, k = D[i] / w[i];
+    const cc = -al[i] * A + wd * B, ss = -al[i] * B - wd * A, stop = Math.min(ntot, Math.ceil((16 / al[i]) * sr));
+    for (let j = 0; j < ntot; j++) {
+      const t = j / sr;
+      out[j] += k * ((j < stop ? Math.exp(-al[i] * t) * (cc * Math.cos(wd * t) + ss * Math.sin(wd * t)) : 0) - (P / tau) * Math.exp(-t / tau));   // the mode's speed, over its frequency
+    }
+  }
+  // level: a pluck let go at once at the usual place would put the note itself at 0.2; a note that would pass 0.5 is turned down whole
+  let peak = 0;
+  for (let j = 0; j < ntot; j++) { const v = Math.abs(out[j]); if (v > peak) peak = v; }
+  let gain = 0.2 / Math.abs((D[0] * tinePhi(0, C.at) * 3 * EI * C.pull) / (Math.pow(C.at * L, 3) * mass * w[0] * w[0]));
+  if (peak * gain > 0.5) gain = 0.5 / peak;
+  return { out, tubeOut: null, gain, peak, as: al[0], L, w, al, D, tau };
+}
+const isTine = (id) => BARS[id] && BARS[id].kind === 'tine';
+
 /* the tape library: every strike that has been asked for, at the level it will be played */
 const barTape = new Map();
 function barNote(id, midi, ti, spot, sr, hand, lean) {
@@ -762,13 +824,18 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
   let rec = barTape.get(key);
   if (rec && (rec.data || lean)) { barTape.delete(key); barTape.set(key, rec); return rec; }
   const f1 = 440 * Math.pow(2, (midi - 69) / 12);
-  let x = spotOf(id, spot, f1), v = MALLET.v0, gain = 0;
-  if (hand) {
+  const tine = isTine(id);
+  let x = tine ? BARS[id].at : spotOf(id, spot, f1), v = tine ? 1 : MALLET.v0, gain = 0;
+  if (hand && tine) {
+    // a varied pluck: a little deeper or shallower, a little further from the tip
+    const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
+    x = Math.min(1, Math.max(0.7, x + (0.3 * h[1]) / base.L)); v *= h[0]; gain = base.gain;
+  } else if (hand) {
     // a varied stroke is set at the level of the plain one, so a harder stroke is louder as well as brighter
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
     x = Math.min(0.98, Math.max(0.02, x + h[1] / base.L)); v *= h[0]; gain = base.gain;
   }
-  const split = !!BARS[id].disc, r = barRender(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
+  const split = !!BARS[id].disc, r = (tine ? tineRender : barRender)(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
   if (!hand) gain = r.gain;
   const fade = Math.min(n, Math.round(0.005 * sr));
   for (let k = 0; k < n; k++) { const e = gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1); data[k] = r.out[k] * e; if (tube) tube[k] = r.tubeOut[k] * e; }
@@ -799,7 +866,7 @@ function barTubeRate(id, midi) {
 const hasMotor = (o) => !!(o && BARS[o.inst] && BARS[o.inst].disc && o.motor > 0);
 const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
 // solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note
-function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o)) barShape(o.inst); }
+function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o) && !isTine(o.inst)) barShape(o.inst); }
 
 /* ───────── model: everything the instrument is lives in one JSON patch ───────── */
 
@@ -947,6 +1014,17 @@ const PRESETS = {
     master: { level: -3, roomSize: 1.8, roomDamp: 0.5 },
   },
   // two vibraphones with the pedal half down: aluminium bars that ring on, so the loop hangs in the air and the drift is heard as harmony
+  tines: {
+    tempo: 126, root: 60, scale: 'major', pattern: [0, 4, 2, 7, 5, 9, 4, 6, 2, 7, 3, 8], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.5, level: 0, inst: 'kalimba', tone: 0.6, decay: 2.2, send: 0.3 }),
+      V({ on: true, drift: 26, pan: 0.5, level: 0, inst: 'kalimba', tone: 0.6, decay: 2.2, send: 0.3 }),
+      V({ drift: 40, pan: 0, level: -4, inst: 'kalimba', tone: 0.33, decay: 2.2, send: 0.3 }),
+      V({ drift: 18, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
+    ],
+    result: RES({ mute: false, level: -12, oct: 1, inst: 'kalimba', tone: 0.8, decay: 1, send: 0.35 }),
+    master: { level: -4.7, roomSize: 1.8, roomDamp: 0.5 },
+  },
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
@@ -1473,7 +1551,7 @@ function createEngine(ctx, dest, opt) {
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE } };
 if (!document.getElementById('ring')) return;
 
 /* ───────── chart recorder: the patch rendered offline, each voice drawn as a spectrogram in its own ink ───────── */
@@ -1691,7 +1769,7 @@ async function chartDraw(cv, plan, audio, info, step) {
   g.fillStyle = CHART_INK; g.font = typed(12);
   const fy = G.H / z - C.foot + 22, hz = (f) => (f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz');
   g.fillText('Read like a page: each row is ' + V.rowSec + ' s, left to right, then the next row down. The ticks under a row are seconds.', C.ml, fy);
-  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + (info.bars ? '. A struck bar also rings near 4 and near 10 times its pitch, lower on the high bars.' : '. The marks high in a row are the strike of each note.'), C.ml, fy + 18);
+  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + (info.tines ? '. A plucked tine also rings near 6 and near 17 times its pitch, briefly.' : info.bars ? '. A struck bar also rings near 4 and near 10 times its pitch, lower on the high bars.' : '. The marks high in a row are the strike of each note.'), C.ml, fy + 18);
   g.fillText('Each ink is one channel, taken after its fader. Where voices sound together their inks mix and darken.', C.ml, fy + 36);
 }
 
@@ -1852,7 +1930,7 @@ const dparam = (p, extra) => Object.assign({ get: () => objOf(sel)[p], set: (v) 
 bindFader($('drift'), dparam('drift', { toPos: DRIFT.toPos, fromPos: DRIFT.fromPos, text: DRIFT.text, def: () => (sel === '0' ? 0 : 20), out: $('driftOut'), kstep: 0.03 }));
 // on a mallet voice the Tone knob picks the mallets, soft yarn to hard, and Decay is a damper
 const MALLET_DEF = 5 / TONE_MAX;   // where the recorded concert mallets sit
-const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isBar(objOf(sel))) return (t < 3 ? 'soft ' : t < 8 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
+const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isTine(objOf(sel).inst)) return (t < 6 ? 'pad ' : t < 11 ? 'tip ' : 'nail ') + t; if (isBar(objOf(sel))) return (t < 3 ? 'soft ' : t < 8 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
 bindFader($('tone'), dparam('tone', Object.assign(lin(0, 1, 1 / TONE_MAX), { text: toneText, def: () => (isBar(objOf(sel)) ? MALLET_DEF : 0), out: $('toneOut'), kstep: 1 / TONE_MAX })));
 bindFader($('decay'), dparam('decay', Object.assign(log(0.08, 3, 2), { text: (v) => v.toFixed(2) + ' s', def: () => 0.85, out: $('decayOut'), kstep: 0.03 })));
 bindFader($('motor'), dparam('motor', Object.assign(lin(0, 13.5, 0.1), { text: (v) => (v < 0.05 ? 'off' : v.toFixed(1) + ' a second'), def: () => 0, out: $('motorOut'), kstep: 0.02 })));
@@ -1896,8 +1974,8 @@ function showDrawer() {
   $('remove').hidden = !(kind === 'v' && sel !== '0');
   if (kind !== 'm') {
     const bar = isBar(o), s = $('strike-' + o.strike), sp = $('spot-' + (o.spot || 'off')), ins = $('inst-' + (o.inst || 'tone'));
-    for (const row of $('drawer').querySelectorAll('[data-inst]')) row.hidden = row.hidden || (row.dataset.inst === 'vibraphone' ? o.inst !== 'vibraphone' : (row.dataset.inst === 'bar') !== bar);
-    $('lg-tone').textContent = bar ? 'Mallet' : 'Tone';
+    for (const row of $('drawer').querySelectorAll('[data-inst]')) row.hidden = row.hidden || (row.dataset.inst === 'vibraphone' ? o.inst !== 'vibraphone' : row.dataset.inst === 'struck' ? !bar || isTine(o.inst) : (row.dataset.inst === 'bar') !== bar);
+    $('lg-tone').textContent = isTine(o.inst) ? 'Thumb' : bar ? 'Mallet' : 'Tone';
     if (s) s.checked = true;
     if (sp) sp.checked = true;
     $('strokes-' + (o.strokes === 'same' ? 'same' : 'varied')).checked = true;
@@ -2239,7 +2317,7 @@ function chartInfo(plan) {
     for (const d of P.pattern) if (d != null) seen[degToMidi(P, d) + 12 * v.oct] = 1;
   }
   const pitches = Object.keys(seen).map(Number).sort((a, b) => a - b).map((m) => { const f = 440 * Math.pow(2, (m - 69) / 12) * speedOf(P); return { f, name: sp ? Math.round(f) + ' Hz' : midiName(m) }; });
-  return { title, line: line.join(' · '), legend, pitches, bars: plan.chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k])) };
+  return { title, line: line.join(' · '), legend, pitches, bars: plan.chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k])), tines: plan.chans.some((k) => k !== 'room' && isTine((k === 'r' ? P.result : P.voices[+k]).inst)) };
 }
 async function drawSpectrogram() {
   if (chartBusy) return;

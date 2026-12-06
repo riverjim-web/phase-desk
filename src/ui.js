@@ -154,7 +154,7 @@ const dparam = (p, extra) => Object.assign({ get: () => objOf(sel)[p], set: (v) 
 bindFader($('drift'), dparam('drift', { toPos: DRIFT.toPos, fromPos: DRIFT.fromPos, text: DRIFT.text, def: () => (sel === '0' ? 0 : 20), out: $('driftOut'), kstep: 0.03 }));
 // on a mallet voice the Tone knob picks the mallets, soft yarn to hard, and Decay is a damper
 const MALLET_DEF = 5 / TONE_MAX;   // where the recorded concert mallets sit
-const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isBar(objOf(sel))) return (t < 3 ? 'soft ' : t < 8 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
+const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isTine(objOf(sel).inst)) return (t < 6 ? 'pad ' : t < 11 ? 'tip ' : 'nail ') + t; if (isBar(objOf(sel))) return (t < 3 ? 'soft ' : t < 8 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
 bindFader($('tone'), dparam('tone', Object.assign(lin(0, 1, 1 / TONE_MAX), { text: toneText, def: () => (isBar(objOf(sel)) ? MALLET_DEF : 0), out: $('toneOut'), kstep: 1 / TONE_MAX })));
 bindFader($('decay'), dparam('decay', Object.assign(log(0.08, 3, 2), { text: (v) => v.toFixed(2) + ' s', def: () => 0.85, out: $('decayOut'), kstep: 0.03 })));
 bindFader($('motor'), dparam('motor', Object.assign(lin(0, 13.5, 0.1), { text: (v) => (v < 0.05 ? 'off' : v.toFixed(1) + ' a second'), def: () => 0, out: $('motorOut'), kstep: 0.02 })));
@@ -198,8 +198,8 @@ function showDrawer() {
   $('remove').hidden = !(kind === 'v' && sel !== '0');
   if (kind !== 'm') {
     const bar = isBar(o), s = $('strike-' + o.strike), sp = $('spot-' + (o.spot || 'off')), ins = $('inst-' + (o.inst || 'tone'));
-    for (const row of $('drawer').querySelectorAll('[data-inst]')) row.hidden = row.hidden || (row.dataset.inst === 'vibraphone' ? o.inst !== 'vibraphone' : (row.dataset.inst === 'bar') !== bar);
-    $('lg-tone').textContent = bar ? 'Mallet' : 'Tone';
+    for (const row of $('drawer').querySelectorAll('[data-inst]')) row.hidden = row.hidden || (row.dataset.inst === 'vibraphone' ? o.inst !== 'vibraphone' : row.dataset.inst === 'struck' ? !bar || isTine(o.inst) : (row.dataset.inst === 'bar') !== bar);
+    $('lg-tone').textContent = isTine(o.inst) ? 'Thumb' : bar ? 'Mallet' : 'Tone';
     if (s) s.checked = true;
     if (sp) sp.checked = true;
     $('strokes-' + (o.strokes === 'same' ? 'same' : 'varied')).checked = true;
@@ -541,7 +541,7 @@ function chartInfo(plan) {
     for (const d of P.pattern) if (d != null) seen[degToMidi(P, d) + 12 * v.oct] = 1;
   }
   const pitches = Object.keys(seen).map(Number).sort((a, b) => a - b).map((m) => { const f = 440 * Math.pow(2, (m - 69) / 12) * speedOf(P); return { f, name: sp ? Math.round(f) + ' Hz' : midiName(m) }; });
-  return { title, line: line.join(' · '), legend, pitches, bars: plan.chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k])) };
+  return { title, line: line.join(' · '), legend, pitches, bars: plan.chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k])), tines: plan.chans.some((k) => k !== 'room' && isTine((k === 'r' ? P.result : P.voices[+k]).inst)) };
 }
 async function drawSpectrogram() {
   if (chartBusy) return;
