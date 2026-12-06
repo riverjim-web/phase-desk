@@ -28,7 +28,7 @@ as its tube answers, and a shorter wedge two octaves above it, the bar's second 
 ![Rosewood, close-up: two modelled marimbas sliding apart](charts/rosewood-close.png)
 
 Two vibraphones (the Alloy preset), close up. Under the pedal the bars ring into one another, so the notes
-overlap in bands. The partial two octaves up fades in a second or two, and the one above that is only a tick
+overlap in bands, beaded by the two motors' pulses. The partial two octaves up fades in a second or two, and the one above that is only a tick
 at each strike:
 
 ![Alloy, close-up: two modelled vibraphones sliding apart](charts/alloy-close.png)
@@ -57,7 +57,8 @@ at each strike:
   order, as no two strokes of a player are alike, and one identical stroke every time. Rosewood is a preset
   for two marimbas. **Vibraphone** is the same model with aluminium bars, fitted to recordings of a real
   one: the bars ring for many seconds, so Decay is the pedal; the bright partials die quickly; and each tube is tuned a
-  little below its bar (a quarter of a semitone at the bottom, more higher up), so a note swells in, leans past its level and settles. Alloy is a preset for two of them.
+  little below its bar (a quarter of a semitone at the bottom, more higher up), so a note swells in, leans past its level and settles. Motor turns the discs in its tube mouths so the
+  note pulses; each channel has its own shaft, and two at slightly different speeds drift against each other. Alloy is a preset for two of them.
 
 ## Building and testing
 

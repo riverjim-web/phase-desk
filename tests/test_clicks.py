@@ -65,7 +65,7 @@ results = {"sweeps": {}, "actions": {}, "cap": {}}
 allok = True
 with session() as page:
     presets = page.evaluate("() => window.PhaseDesk.clone(window.PhaseDesk.PRESETS)")
-    only = [a for a in sys.argv[1:] if a != "actions"] or ([] if "actions" in sys.argv else ["tide", "engine", "rosewood"])
+    only = [a for a in sys.argv[1:] if a != "actions"] or ([] if "actions" in sys.argv else ["tide", "engine", "rosewood", "alloy"])
     for key in only:
         patch = presets[key]
         paths = {}
@@ -75,6 +75,8 @@ with session() as page:
         for c in ("level", "pan", "tone", "decay", "send"):
             paths[f"result.{c}"] = CONTROLS[c]
         paths.update(MASTER)
+        if key == "alloy":   # the vibraphone's own control: the motor, on a voice and on the result
+            paths = {"voices.0.motor": lambda p: 10 * p, "result.motor": lambda p: 10 * p}
         for path, f in paths.items():
             default = get(patch, path)
             tag = f"{key}_{path.replace('.', '-')}"
@@ -105,7 +107,7 @@ with session() as page:
             (4.5, {"op": "realign"}),
             (4.8, {"path": "step.2", "val": 7}), (5.0, {"path": "step.1", "val": None}), (5.2, {"path": "length", "val": 5}), (5.4, {"path": "length", "val": 12}),
             (5.7, {"path": "voices.0.oct", "val": 1}), (5.9, {"path": "voices.0.strike", "val": "bell"}),
-            (5.8, {"path": "voices.1.inst", "val": "marimba"}), (6.0, {"path": "voices.1.spot", "val": "edge"}), (6.1, {"path": "voices.1.strokes", "val": "same"}), (6.2, {"path": "result.inst", "val": "marimba"}), (6.25, {"path": "voices.1.inst", "val": "vibraphone"}),
+            (5.8, {"path": "voices.1.inst", "val": "marimba"}), (6.0, {"path": "voices.1.spot", "val": "edge"}), (6.1, {"path": "voices.1.strokes", "val": "same"}), (6.2, {"path": "result.inst", "val": "marimba"}), (6.25, {"path": "voices.1.inst", "val": "vibraphone"}), (6.3, {"path": "voices.1.motor", "val": 6}), (6.35, {"path": "voices.1.motor", "val": 0}), (6.38, {"path": "voices.1.motor", "val": 9}),
             (6.1, {"path": "root", "val": 60}), (6.1, {"path": "scale", "val": "whole"}),
             (6.3, {"path": "varispeed", "val": 7}),
             (6.4, {"path": "master.roomSize", "val": 0.6}), (6.9, {"path": "master.roomSize", "val": 5}),

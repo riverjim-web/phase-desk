@@ -217,7 +217,8 @@ def note(C, S, f1, hard, x, sr, dur=None, lossless=False):
         tube_out = Gt * v1 * rise
     if not lossless:
         out += np.where(tall >= tstar, tube_out, 0.0)
-    info = dict(B=B, T=T, D=D, keep=keep, Tc=Tc, tstar=tstar, F=Ff, fine=fine, qT=qT, pT=pT, wd=wd, al=al, w=w, Cn=Cn, Gt=Gt)
+    tube_part = np.zeros(ntot) if lossless else np.where(tall >= tstar, tube_out, 0.0)   # the tube's share alone: what the motor's discs work on
+    info = dict(tube=tube_part, B=B, T=T, D=D, keep=keep, Tc=Tc, tstar=tstar, F=Ff, fine=fine, qT=qT, pT=pT, wd=wd, al=al, w=w, Cn=Cn, Gt=Gt)
     return out, info
 
 def a_rise(T, tau):

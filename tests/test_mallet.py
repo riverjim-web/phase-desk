@@ -35,6 +35,10 @@ What is checked, and the pass lines (fixed before running):
              law and the tube give (within 2 %); the reference's flat tube (its two rates and the way its answer
              swells and turns) agrees with two coupled rings stepped through time (1 part in 100000); through
              the engine the first note equals the reference and the damper brings it to -60 dB in the set time.
+ M6 motor    With Motor up, a disc turns in each tube's mouth and the tube's share of the note is multiplied by the
+             opening twice: as it is, and smoothed at the rate that tube answers. Through the engine the first
+             note equals the reference's bar and tube put together that way (residual below -60 dB), and not
+             the same note with the wrong shaft speed or with a tube that follows at once.
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
  Each part includes a wrong input that has to fail.
 """
@@ -436,6 +440,34 @@ with session() as page:
     out["M5"] = {"strikes": rows6, "worst_residual_db": worst6, "marimba_residual_db": badv, "on_pitch_residual_db": bado, "rates": [al_a, al_b, al_c], "engine_residual_db": res, "pedal_rate": ald,
                  "graduated_worst_cents": worst_v, "ratios_by_midi": vtable, "tube_vs_rings": miss_t, "tube_overshoot": over_t,
                  "pass": okv0 and okvt and okvc and okvd and okvr and okvw and all(q["pass"] for q in rows6) and okv1 and okv1b and okv2 and okv3 and okv3b and okv4 and okv5}
+
+    # ---- M6: the motor
+    from scipy.signal import lfilter
+    disc = m["BARS"]["vibraphone"]["disc"]
+    okm0 = check("M6 the disc", disc == 0.4, f"takes {disc} of the mouth's passage when flat (chosen)")
+    rows7, worst7 = [], -999.0
+    for root, motor in ((57, 4.0), (48, 7.0), (77, 3.0)):
+        f1 = 440 * 2 ** ((root - 69) / 12); Sv = vshp(f1); Bv = R.bar(Cv, Sv, f1); Tv = R.tube(Cv, Sv, Bv, f1)
+        pm = patch(root=root, v0={"inst": "vibraphone", "decay": 2.4, "motor": motor}, v1={"on": False})
+        info = run(page, "render", {"name": "ml", "patch": pm, "dur": 8, "sr": SR, "taps": "voices", "log": True})
+        x = load("ml_0"); ev = [e for e in info["log"] if e[0] == 0 and e[4] >= 0]; t0 = ev[0][1]; n0 = int(round(t0 * SR))
+        y, I = R.note(Cv, Sv, f1, 0.6, 0.4, SR); lv = R.level(Cv, Sv, y, I)
+        tt = np.arange(len(y)) / SR; damp = np.exp(-(math.log(1000) / 2.4 - Tv["a_s"]) * np.minimum(tt, 2.4))
+        nn = int(2.3 * SR); seg = x[n0:n0 + nn].astype(np.float64)
+
+        def turned(speed, lag=True):
+            cover = disc * np.abs(np.sin(2 * np.pi * (speed / 2) * np.arange(n0 + nn) / SR))     # how much of the mouth the disc covers, from the shaft's start
+            r = math.exp(-(Tv["a_f"] - Tv["a_s"]) / SR)
+            way_in = 1 - (lfilter([1 - r], [1, -r], cover) if lag else cover)
+            gate = ((1 - cover) * way_in)[n0:]
+            return ((y[:nn] - I["tube"][:nn]) + I["tube"][:nn] * gate) * lv * damp[:nn]
+
+        res = resid_db(seg, turned(motor)); worst7 = max(worst7, res)
+        bad_speed = resid_db(seg, turned(motor * 1.02)); bad_lag = resid_db(seg, turned(motor, False))
+        okr = res <= -60 and bad_speed > -60 and bad_lag > -60
+        rows7.append({"midi": root, "motor": motor, "residual_db": res, "wrong_speed_db": bad_speed, "no_lag_db": bad_lag, "pass": bool(okr)})
+        check(f"M6 midi {root} at {motor:.0f} pulses a second", okr, f"residual {res:.1f} dB over 2.3 s; a shaft 2 % fast {bad_speed:.1f} dB, a tube that follows at once {bad_lag:.1f} dB; tube answers at {Tv['a_f'] - Tv['a_s']:.0f} a second")
+    out["M6"] = {"notes": rows7, "worst_residual_db": worst7, "pass": okm0 and all(q["pass"] for q in rows7)}
 
 print("MALLET TEST:", "PASS" if allok else "FAIL")
 save("result_mallet", {"pass": allok, "parts": out})

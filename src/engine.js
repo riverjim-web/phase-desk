@@ -82,8 +82,8 @@ function breathTo(b, s, target, amt) {
   return b.t;
 }
 
-const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', strokes: 'varied', decay: 0.85, send: 0, mute: false, solo: false }, o);
-const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', strokes: 'varied', decay: 0.7, send: 0.35 }, o);
+const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', strokes: 'varied', motor: 0, decay: 0.85, send: 0, mute: false, solo: false }, o);
+const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', strokes: 'varied', motor: 0, decay: 0.7, send: 0.35 }, o);
 
 const PRESETS = {
   // Phase, as c03 wrote it: eight notes of D major pentatonic, one steady voice, one gaining a note every 20 s.
@@ -147,13 +147,13 @@ const PRESETS = {
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
-      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', decay: 2.4, send: 0.25 }),
-      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', motor: 3.2, decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', motor: 3.5, decay: 2.4, send: 0.25 }),
       V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.47, spot: 'center', decay: 2.4, send: 0.25 }),
       V({ drift: 20, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
     ],
     result: RES({ mute: false, level: -12, oct: 1, inst: 'vibraphone', tone: 0.53, spot: 'center', decay: 1.2, send: 0.35 }),
-    master: { level: -4.5, roomSize: 2.2, roomDamp: 0.45 },
+    master: { level: 0, roomSize: 2.2, roomDamp: 0.45 },
   },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {
@@ -185,7 +185,7 @@ function mutate(P, path, val) {
   P[p[0]] = val;
   return { g: 'g', k: p[0] };
 }
-function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; if (!o.strokes) o.strokes = 'varied'; } }
+function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; if (!o.strokes) o.strokes = 'varied'; if (o.motor == null) o.motor = 0; } }
 // tape speed as a ratio: varispeed is kept in semitones, so 0 is exactly 1
 const speedOf = (P) => Math.pow(2, (P.varispeed || 0) / 12);
 const noteLen = (P) => 30 / (P.tempo * speedOf(P));
@@ -226,7 +226,7 @@ function createEngine(ctx, dest, opt) {
   function engage() {
     if (S.speedOn || !cs) return;
     S.speedOn = true;
-    for (const r of live) { if (r.stolen) continue; if (r.o1.detune) cs.connect(r.o1.detune); if (r.o2) cs.connect(r.o2.detune); }
+    for (const r of live) { if (r.stolen) continue; if (r.o1.detune) cs.connect(r.o1.detune); if (r.o2 && r.o2.detune) cs.connect(r.o2.detune); }
   }
   function speedSync(t) {
     if (!cs) return;
@@ -327,6 +327,7 @@ function createEngine(ctx, dest, opt) {
     best.stolen = true;
     best.out.gain.setValueAtTime(1, t);
     best.out.gain.linearRampToValueAtTime(0, t + 0.012);
+    if (best.out2) { best.out2.gain.setValueAtTime(1, t); best.out2.gain.linearRampToValueAtTime(0, t + 0.012); }
     best.endB = t + 0.02; best.endS = Math.min(best.endS, t + 0.02);
     try { best.o1.stop(t + 0.02); if (best.o2) best.o2.stop(Math.min(best.endS, t + 0.02)); } catch (e) { /* older engines refuse a second stop; the fade already silenced it */ }
     S.stolen++;
@@ -336,45 +337,108 @@ function createEngine(ctx, dest, opt) {
   // and Decay is a damper: it can shorten the bar's own ring to that many seconds, never lengthen it.
   const tapes = new Map();
   let tapeSec = 0;
+  // keep at most BAR_TAPE_SEC seconds of tape (about 46 MB at 48 kHz), dropping what was played longest ago; a dropped strike is worked out again when next needed
+  function keep(key, data) {
+    const buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
+    buf.getChannelData(0).set(data);
+    tapes.set(key, buf);
+    tapeSec += buf.duration;
+    while (tapeSec > BAR_TAPE_SEC && tapes.size > 1) { const k0 = tapes.keys().next().value; if (k0 === key) break; tapeSec -= tapes.get(k0).duration; tapes.delete(k0); }
+    return buf;
+  }
+  const touch = (key) => { const b = tapes.get(key); if (b) { tapes.delete(key); tapes.set(key, b); } return b; };
+
+  // The motor: one shaft for each channel, turning a disc in every tube's mouth. A sine at half the pulse rate, folded, is how much of
+  // the mouth the disc covers. The mouth passes sound both ways in proportion to what is open, so a tube's sound is multiplied by the
+  // opening twice: once as it is (the way out) and once smoothed at the rate that tube answers (the way in, which the tube takes time to follow).
+  const MOTOR_TC = 0.2;   // a shaft does not change speed at once (chosen)
+  const motorHz = (o) => (o.motor / 2) * (cs ? speedOf(P) : 1);
+  function motorOf(s, o) {
+    if (!s.motor) {
+      const osc = ctx.createOscillator(), fold = ctx.createWaveShaper(), neg = ctx.createGain(), gate = ctx.createGain();
+      fold.curve = new Float32Array([1, 0, 1]);
+      osc.frequency.value = motorHz(o); neg.gain.value = -BARS[o.inst].disc;
+      osc.connect(fold); fold.connect(neg); neg.connect(gate.gain); gate.connect(s.input);
+      osc.start(0);
+      s.motor = { osc, neg, gate, buses: new Map() };
+    }
+    return s.motor;
+  }
+  function motorBus(s, o, midi) {
+    const m = motorOf(s, o), key = o.inst + '|' + midi;
+    let b = m.buses.get(key);
+    if (!b) {
+      const r = Math.exp(-barTubeRate(o.inst, midi) / ctx.sampleRate), lag = ctx.createIIRFilter([1 - r], [1, -r]), g = ctx.createGain();
+      m.neg.connect(lag); lag.connect(g.gain); g.connect(m.gate);
+      m.buses.set(key, (b = g));
+    }
+    return b;
+  }
+  // shafts are set turning, and the tubes of the loop's own notes made ready, before the first note needs them
+  function motorSync(t, instant) {
+    const all = [0, 1, 2, 3].map((i) => [strips[i], P.voices[i]]).concat([[strips.r, P.result]]);
+    const mids = P.pattern.filter((d) => d != null).map((d) => degToMidi(P, d));
+    for (const [s, o] of all) {
+      if (!hasMotor(o) && !s.motor) continue;
+      if (!s.motor && !ctx.createIIRFilter) continue;
+      const m = motorOf(s, o);
+      if (hasMotor(o)) {
+        if (!instant) m.osc.frequency.setTargetAtTime(motorHz(o), t, MOTOR_TC);
+        if (o === P.result) { for (const v of P.voices) if (v.on) for (const q of mids) motorBus(s, o, q + 12 * v.oct + 12 * o.oct); }
+        else for (const q of mids) motorBus(s, o, q + 12 * o.oct);
+      }
+    }
+  }
   function strikeBar(s, t, midi, tv, cents, hand) {
     const v = speedOf(P), f = 440 * Math.pow(2, (midi - 69) / 12) * (cs ? 1 : v);
     if (!(f > 16 && f < 9000)) return;
-    const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), sp = tv.spot || 'off';
-    let rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand, true), buf = tapes.get(rec.key);
-    if (buf) { tapes.delete(rec.key); tapes.set(rec.key, buf); }
-    else {
-      if (!rec.data) rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand);
-      buf = ctx.createBuffer(1, rec.data.length, ctx.sampleRate);
-      buf.getChannelData(0).set(rec.data);
-      tapes.set(rec.key, buf);
-      rec.data = null;   // the tape holds it now; barNote plays the stroke again if anyone else asks
-      // keep at most BAR_TAPE_SEC seconds of tape (about 46 MB at 48 kHz), dropping what was played longest ago; a dropped strike is worked out again when next needed
-      tapeSec += buf.duration;
-      while (tapeSec > BAR_TAPE_SEC && tapes.size > 1) { const k0 = tapes.keys().next().value; tapeSec -= tapes.get(k0).duration; tapes.delete(k0); }
+    const ti = Math.round(clamp(tv.tone, 0, 1) * TONE_MAX), sp = tv.spot || 'off', turning = hasMotor(tv) && !!ctx.createIIRFilter;
+    let rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand, true), buf, bufT = null;
+    if (turning) {
+      // with the motor on, the bar's own sound and its tube's are two tapes, so that the discs can work on the tube alone
+      buf = touch(rec.key + '|bar'); bufT = touch(rec.key + '|tube');
+      if (!buf || !bufT) {
+        if (!rec.data) rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand);
+        const d = new Float32Array(rec.data.length);
+        for (let k = 0; k < d.length; k++) d[k] = rec.data[k] - rec.tube[k];
+        buf = keep(rec.key + '|bar', d); bufT = keep(rec.key + '|tube', rec.tube);
+      }
+    } else {
+      buf = touch(rec.key);
+      if (!buf) {
+        if (!rec.data) rec = barNote(tv.inst, midi, ti, sp, ctx.sampleRate, hand);
+        buf = keep(rec.key, rec.data);
+        rec.data = null; rec.tube = null;   // the tape holds it now; barNote plays the stroke again if anyone else asks
+      }
     }
+    const need = turning ? 2 : 1;
     let n = oscAt(t);
-    while (n + 1 > CAP) { if (!steal(t)) break; n = oscAt(t); }
-    const out = ctx.createGain(), src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = buf;
-    let rate = cs ? 1 : v;
-    if (cents) { if (src.detune) src.detune.value = cents; else rate *= Math.pow(2, cents / 1200); }
-    if (rate !== 1) src.playbackRate.value = rate;
-    if (S.speedOn && src.detune) cs.connect(src.detune);
+    while (n + need > CAP) { if (!steal(t)) break; n = oscAt(t); }
     const extra = Math.log(1000) / tv.decay - rec.as;
     let end = t + rec.dur / v + 0.01;
-    if (extra > 0) {
-      const T = tv.decay / v;
-      g.gain.setValueAtTime(1, t);
-      g.gain.exponentialRampToValueAtTime(Math.exp(-extra * tv.decay), t + T);
-      g.gain.linearRampToValueAtTime(0, t + T + 0.006);
-      end = Math.min(end, t + T + 0.01);
-    }
-    src.connect(g); g.connect(out); out.connect(s.input);
-    src.start(t); src.stop(end);
-    const note = { t, endB: end, endS: t, out, o1: src, o2: null };
+    if (extra > 0) end = Math.min(end, t + tv.decay / v + 0.01);
+    const tape = (b, to) => {
+      const out = ctx.createGain(), src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = b;
+      let rate = cs ? 1 : v;
+      if (cents) { if (src.detune) src.detune.value = cents; else rate *= Math.pow(2, cents / 1200); }
+      if (rate !== 1) src.playbackRate.value = rate;
+      if (S.speedOn && src.detune) cs.connect(src.detune);
+      if (extra > 0) {
+        const T = tv.decay / v;
+        g.gain.setValueAtTime(1, t);
+        g.gain.exponentialRampToValueAtTime(Math.exp(-extra * tv.decay), t + T);
+        g.gain.linearRampToValueAtTime(0, t + T + 0.006);
+      }
+      src.connect(g); g.connect(out); out.connect(to);
+      src.start(t); src.stop(end);
+      return { out, src };
+    };
+    const a = tape(buf, s.input), b = turning ? tape(bufT, motorBus(s, tv, midi)) : null;
+    const note = { t, endB: end, endS: b ? end : t, out: a.out, o1: a.src, o2: b ? b.src : null, out2: b ? b.out : null };
     live.push(note);
-    src.onended = () => { try { out.disconnect(); } catch (e) { /* already gone */ } const ix = live.indexOf(note); if (ix >= 0) live.splice(ix, 1); };
-    if (n + 1 > S.maxOsc) S.maxOsc = n + 1;
+    a.src.onended = () => { try { a.out.disconnect(); if (b) b.out.disconnect(); } catch (e) { /* already gone */ } const ix = live.indexOf(note); if (ix >= 0) live.splice(ix, 1); };
+    if (n + need > S.maxOsc) S.maxOsc = n + need;
   }
   function play(s, t, midi, tv, cents, hand) {
     if (isBar(tv)) { strikeBar(s, t, midi, tv, cents, hand); return; }
@@ -521,18 +585,21 @@ function createEngine(ctx, dest, opt) {
     if (m.g === 'v') {
       if (m.k === 'on' && val && !m.was) join(m.i);
       if (m.k === 'inst') warmBars(P);
+      if (m.k === 'inst' || m.k === 'motor' || m.k === 'oct' || m.k === 'on') motorSync(t);
       if (m.k === 'drift') { const r = R[m.i]; r.target = Math.floor(r.lead + 1e-9) + 1; r.holdLeft = 0; }
       if (m.k === 'on' || m.k === 'mute' || m.k === 'solo' || m.k === 'level' || m.k === 'pan' || m.k === 'send') refresh(t);
       if (m.k === 'send' || m.k === 'on') room(t);
-    } else if (m.g === 'r') { refresh(t); if (m.k === 'send') room(t); if (m.k === 'inst') warmBars(P); }
+    } else if (m.g === 'r') { refresh(t); if (m.k === 'send') room(t); if (m.k === 'inst') warmBars(P); if (m.k === 'inst' || m.k === 'motor' || m.k === 'oct') motorSync(t); }
+    else if (m.g === 'p') motorSync(t);
     else if (m.g === 'm') { if (m.k === 'level') refresh(t); else room(t); }
     else if (m.g === 'g' && m.k === 'mode') {
       for (const r of R) { r.target = Math.floor(r.lead + 1e-9) + 1; r.holdLeft = 0; }
-    } else if (m.g === 'g' && m.k === 'varispeed') speedSync(t);
+    } else if (m.g === 'g' && m.k === 'varispeed') { speedSync(t); motorSync(t + lookFn()); }
+    else if (m.g === 'g' && (m.k === 'root' || m.k === 'scale')) motorSync(t);
     S.rev++;
   }
   // the whole patch was replaced in place (a preset): bring the audio side in line and start from unison
-  function reload(now) { warmBars(P); refresh(now); room(now); speedSync(now); if (S.started) realign(now, true); S.rev++; }
+  function reload(now) { warmBars(P); motorSync(now); refresh(now); room(now); speedSync(now); if (S.started) realign(now, true); S.rev++; }
 
   // Forecast the next moment every sounding voice is aligned, by running the scheduler's own arithmetic forward.
   function predictUnison(limit) {
@@ -596,12 +663,13 @@ function createEngine(ctx, dest, opt) {
   refresh(0, true);
   if (roomWanted()) roomBuild(0);
   warmBars(P);
+  motorSync(0, true);
 
   return { P, R, S, B, stretch: () => (B.on ? B.m : 1), strips, nodes: { mix, pre, comp, trim, out: clip, outMeter, roomOut }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
     start(now) { realign(now, true); } };
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, handOf, malletOf, spotOf, isBar } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor } };
 if (!document.getElementById('ring')) return;
 

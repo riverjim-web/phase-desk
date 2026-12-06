@@ -45,6 +45,10 @@ const BARS = {
     // Cents the tube is tuned below its bar: tubeFlat at C4, more for the shorter tubes, as pitch to the power tubeFlatP: 23 at C3, 49 at C5
     // (fitted to 29 tubes, which scatter from 19 to 85). Off its bar a tube draws less, so the bar rings longer; its answer swells, overshoots and settles.
     tubeFlat: 33, tubeFlatP: 0.54,
+    // The motor: a disc in each tube's mouth, all on one shaft. `disc` is the share of the mouth's passage a disc takes away when it lies flat; on edge it
+    // takes none. The mouth passes sound in and out in proportion to what is left. Chosen, not measured: 0.4 makes the pulse about 9 dB deep on a tube
+    // that follows at once, which is a guess at how a real one sounds (a first try at 0.7 pulsed 20 dB deep and took 7 dB off the whole note).
+    disc: 0.4,
     dipole: 0.0138, // m: the path between the bar's two faces, which push the air opposite ways (fitted: with the bar's own width the bar's direct sound came out three times too strong beside its tube's)
   },
 };
@@ -241,7 +245,7 @@ function barRender(id, f1, hard, x, sr, opt) {
     a11[i] = e * (c + (al[i] / wd[i]) * s); a12[i] = (e * s) / wd[i]; a21[i] = (-e * w[i] * w[i] * s) / wd[i]; a22[i] = e * (c - (al[i] / wd[i]) * s);
   }
   const ring = Math.min(BAR_MAXLEN, Math.log(2000) / (opt.lossless ? 4 : al[0]));
-  const ntot = opt.len || Math.ceil((ring + Tc) * sr), out = new Float64Array(ntot);
+  const ntot = opt.len || Math.ceil((ring + Tc) * sr), out = new Float64Array(ntot), tube = opt.split ? new Float64Array(ntot) : null; // tube: the tube's share alone, for the motor
   const q = new Float64Array(n), p = new Float64Array(n);
   const vIn = opt.v || MALLET.v0;
   let b1 = 0, v1 = 0, b2 = 0, v2 = 0, y = 0, vy = vIn, sumF = 0, sumTF = 0, maxF = 0, tIn = -1, tOut = 0;
@@ -303,12 +307,14 @@ function barRender(id, f1, hard, x, sr, opt) {
       let fr = fall * Math.cos(T.di * since), fi = -fall * Math.sin(T.di * since);
       for (let k = k0; k < ntot; k++) {
         const nr = 1 - fr, ni = -fi, rr = (nr * T.dr + ni * T.di) / den, ri = (ni * T.dr - nr * T.di) / den;
-        out[k] += Gt * (zr * rr - zi * ri);
+        const tv = Gt * (zr * rr - zi * ri);
+        out[k] += tv; if (tube) tube[k] = tv;
         const t0 = zr * cr - zi * ci; zi = zr * ci + zi * cr; zr = t0;
         const f0 = fr * sr1 - fi * si1; fi = fr * si1 + fi * sr1; fr = f0;
       }
     } else for (let k = k0; k < ntot; k++) {
-      out[k] += Gt * zr * (dd < 1e-9 ? since : (1 - fall) / dd);
+      const tv = Gt * zr * (dd < 1e-9 ? since : (1 - fall) / dd);
+      out[k] += tv; if (tube) tube[k] = tv;
       const t0 = zr * cr - zi * ci; zi = zr * ci + zi * cr; zr = t0;
       fall *= ed; since += 1 / sr;
     }
@@ -321,7 +327,7 @@ function barRender(id, f1, hard, x, sr, opt) {
   if (peak * gain > 0.5) gain = 0.5 / peak;
   let energy = 0.5 * (v1 * v1 + v2 * v2) + 0.5 * M.m * vy * vy;
   for (let i = 0; i < n; i++) energy += 0.5 * (p[i] * p[i] + w[i] * w[i] * q[i] * q[i]);
-  return { out, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * vIn * vIn, q, p };
+  return { out, tubeOut: tube, gain, peak, as: T.as, af: T.af, tube: T, L, w, al, D, Tc, tstar, contact: tIn < 0 ? 0 : tOut - tIn + dt, maxF, impulse: sumF, vOut: vy, energy, energy0: 0.5 * M.m * vIn * vIn, q, p };
 }
 
 /* the tape library: every strike that has been asked for, at the level it will be played */
@@ -338,11 +344,11 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
     x = Math.min(0.98, Math.max(0.02, x + h[1] / base.L)); v *= h[0]; gain = base.gain;
   }
-  const r = barRender(id, f1, ti / TONE_MAX, x, sr, { v }), n = r.out.length, data = new Float32Array(n);
+  const split = !!BARS[id].disc, r = barRender(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
   if (!hand) gain = r.gain;
   const fade = Math.min(n, Math.round(0.005 * sr));
-  for (let k = 0; k < n; k++) data[k] = r.out[k] * gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1);
-  rec = { data, as: r.as, dur: n / sr, key, gain, L: r.L, x, v };
+  for (let k = 0; k < n; k++) { const e = gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1); data[k] = r.out[k] * e; if (tube) tube[k] = r.tubeOut[k] * e; }
+  rec = { data, tube, as: r.as, dur: n / sr, key, gain, L: r.L, x, v };
   barTape.delete(key); barTape.set(key, rec);
   if (barTape.size > BAR_KEEP) barTape.delete(barTape.keys().next().value);
   return rec;
@@ -355,6 +361,18 @@ function handOf(ch, count, last) {
   if (h === last) h = (h + 1 + ((z >>> 8) % (HAND.length - 1))) % HAND.length;
   return h;
 }
+// how fast the tube under the bar that plays this note answers, per second: the motor's discs cannot move its sound faster than this
+const tubeRates = {};
+function barTubeRate(id, midi) {
+  const key = id + '|' + midi;
+  if (tubeRates[key] == null) {
+    const C = BARS[id], f1 = 440 * Math.pow(2, (midi - 69) / 12), S = barShape(id, f1), L = Math.pow((S.lam[0] * C.E * C.h * C.h) / (12 * C.rho), 0.25) / Math.sqrt(2 * Math.PI * f1);
+    const T = barTube(C, S, f1, 1 / Math.sqrt(C.rho * C.b * C.h * L), C.radK ? C.gamma1 / 2 : C.gammaB / 2 + (C.eta * 4 * Math.PI * Math.PI * f1 * f1) / 2);
+    tubeRates[key] = T.af - T.as;
+  }
+  return tubeRates[key];
+}
+const hasMotor = (o) => !!(o && BARS[o.inst] && BARS[o.inst].disc && o.motor > 0);
 const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
 // solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note
 function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o)) barShape(o.inst); }
