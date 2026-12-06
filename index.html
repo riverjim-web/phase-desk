@@ -950,8 +950,8 @@ const PRESETS = {
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
-      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', motor: 3.2, decay: 2.4, send: 0.25 }),
-      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', motor: 3.5, decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 0, pan: -0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', motor: 4.3, decay: 2.4, send: 0.25 }),
+      V({ on: true, drift: 30, pan: 0.45, level: 0, inst: 'vibraphone', tone: 0.47, spot: 'off', motor: 4.7, decay: 2.4, send: 0.25 }),
       V({ drift: 45, pan: 0, level: -4, inst: 'vibraphone', tone: 0.47, spot: 'center', decay: 2.4, send: 0.25 }),
       V({ drift: 20, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3 }),
     ],
@@ -1855,7 +1855,7 @@ const MALLET_DEF = 5 / TONE_MAX;   // where the recorded concert mallets sit
 const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isBar(objOf(sel))) return (t < 3 ? 'soft ' : t < 8 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
 bindFader($('tone'), dparam('tone', Object.assign(lin(0, 1, 1 / TONE_MAX), { text: toneText, def: () => (isBar(objOf(sel)) ? MALLET_DEF : 0), out: $('toneOut'), kstep: 1 / TONE_MAX })));
 bindFader($('decay'), dparam('decay', Object.assign(log(0.08, 3, 2), { text: (v) => v.toFixed(2) + ' s', def: () => 0.85, out: $('decayOut'), kstep: 0.03 })));
-bindFader($('motor'), dparam('motor', Object.assign(lin(0, 10, 0.1), { text: (v) => (v < 0.05 ? 'off' : v.toFixed(1) + ' a second'), def: () => 0, out: $('motorOut'), kstep: 0.02 })));
+bindFader($('motor'), dparam('motor', Object.assign(lin(0, 13.5, 0.1), { text: (v) => (v < 0.05 ? 'off' : v.toFixed(1) + ' a second'), def: () => 0, out: $('motorOut'), kstep: 0.02 })));
 bindFader($('pan'), dparam('pan', Object.assign(lin(-1, 1, 0.05), { text: (v) => { const n = Math.round(Math.abs(v) * 100); return n < 3 ? 'center' : (v < 0 ? 'L ' : 'R ') + n; }, def: () => 0, out: $('panOut'), kstep: 0.025 })));
 bindFader($('send'), dparam('send', Object.assign(lin(0, 1, 0.01), { text: (v) => String(Math.round(v * 100)), def: () => 0, out: $('sendOut'), kstep: 0.05 })));
 bindFader($('size'), { get: () => patch.master.roomSize, set: (v) => setParam('master.roomSize', v), ...log(0.6, 5, 1), text: (v) => v.toFixed(1) + ' s', def: () => 2.4, out: $('sizeOut'), kstep: 0.04 });

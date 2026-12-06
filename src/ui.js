@@ -157,7 +157,7 @@ const MALLET_DEF = 5 / TONE_MAX;   // where the recorded concert mallets sit
 const toneText = (v) => { const t = Math.round(v * TONE_MAX); if (isBar(objOf(sel))) return (t < 3 ? 'soft ' : t < 8 ? 'medium ' : 'hard ') + t; return t ? String(t) : 'pure'; };
 bindFader($('tone'), dparam('tone', Object.assign(lin(0, 1, 1 / TONE_MAX), { text: toneText, def: () => (isBar(objOf(sel)) ? MALLET_DEF : 0), out: $('toneOut'), kstep: 1 / TONE_MAX })));
 bindFader($('decay'), dparam('decay', Object.assign(log(0.08, 3, 2), { text: (v) => v.toFixed(2) + ' s', def: () => 0.85, out: $('decayOut'), kstep: 0.03 })));
-bindFader($('motor'), dparam('motor', Object.assign(lin(0, 10, 0.1), { text: (v) => (v < 0.05 ? 'off' : v.toFixed(1) + ' a second'), def: () => 0, out: $('motorOut'), kstep: 0.02 })));
+bindFader($('motor'), dparam('motor', Object.assign(lin(0, 13.5, 0.1), { text: (v) => (v < 0.05 ? 'off' : v.toFixed(1) + ' a second'), def: () => 0, out: $('motorOut'), kstep: 0.02 })));
 bindFader($('pan'), dparam('pan', Object.assign(lin(-1, 1, 0.05), { text: (v) => { const n = Math.round(Math.abs(v) * 100); return n < 3 ? 'center' : (v < 0 ? 'L ' : 'R ') + n; }, def: () => 0, out: $('panOut'), kstep: 0.025 })));
 bindFader($('send'), dparam('send', Object.assign(lin(0, 1, 0.01), { text: (v) => String(Math.round(v * 100)), def: () => 0, out: $('sendOut'), kstep: 0.05 })));
 bindFader($('size'), { get: () => patch.master.roomSize, set: (v) => setParam('master.roomSize', v), ...log(0.6, 5, 1), text: (v) => v.toFixed(1) + ' s', def: () => 2.4, out: $('sizeOut'), kstep: 0.04 });

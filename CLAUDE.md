@@ -148,7 +148,7 @@ the reference blow puts the *settled* swell at 0.2. Left alone a bar would ring 
 (`BAR_TAPE_SEC`, about 46 MB at 48 kHz) and works a dropped one out again when needed. Alloy is
 the preset, with the recorded mallet (head 7) and both motors turning.
 
-**Motor.** A vibraphone channel has `motor`, pulses a second (0 is off, 10 the most). Each
+**Motor.** A vibraphone channel has `motor`, pulses a second (0 is off, 13.5 the most; it was 10 until the owner, listening on 2026-12-06, heard 10 as about where three quarters of the knob should be). Each
 channel has one shaft (`motorOf()`): a sine oscillator at half the pulse rate, folded by a
 three-point `WaveShaper` into how much a disc covers, times `disc` (0.4, chosen). With the motor
 on a strike is played from two tapes, the bar's own sound and the tube's (`barRender` keeps the

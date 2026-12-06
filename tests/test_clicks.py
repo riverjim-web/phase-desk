@@ -76,7 +76,7 @@ with session() as page:
             paths[f"result.{c}"] = CONTROLS[c]
         paths.update(MASTER)
         if key == "alloy":   # the vibraphone's own control: the motor, on a voice and on the result
-            paths = {"voices.0.motor": lambda p: 10 * p, "result.motor": lambda p: 10 * p}
+            paths = {"voices.0.motor": lambda p: 13.5 * p, "result.motor": lambda p: 13.5 * p}
         for path, f in paths.items():
             default = get(patch, path)
             tag = f"{key}_{path.replace('.', '-')}"
