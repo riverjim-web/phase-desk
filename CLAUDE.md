@@ -491,6 +491,14 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - Resume automatically after a host suspension.
 - Share a patch through the URL, or remember the last patch in `localStorage`.
 
+## Recordings
+
+Recordings the instruments are measured against live in `../phase-desk-recordings/` (outside
+this repo; its README lists what is there and where it came from). Do not keep them in the
+session scratch folder: a restart of the Mac on 2026-12-08 emptied it and took the Iowa and
+kalimba recordings with it. Only the measurements (`calibration/*.json`) are committed. Every
+download needs the owner's yes at the time.
+
 ## Publishing
 
 GitHub Pages from the default branch, root folder: `index.html` is already at the root. Rebuild
