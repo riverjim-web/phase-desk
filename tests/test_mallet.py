@@ -44,6 +44,11 @@ What is checked, and the pass lines (fixed before running):
              (1 : 6.50 : 18.6, against the roots of its frequency equation to 0.01 cent and against the same strip on a grid to 1 cent). A pluck equals `tine_ref.py`, where each mode is stepped through time as a differential
              equation while the page writes it in closed form (residual below -60 dB, level within 0.1 %), and not
              a thumb that lets go 5 % slower. Through the engine the first note equals the reference with the damper on.
+ M8 claves   Two thick sticks meeting through a Hertz spring, both ringing. A stick's length and partials follow
+             the thick-bar correction (the second partial at 2.37 times the note at D7, against the formula worked
+             independently, 0.01 cent). A blow equals `clave_ref.py`, which steps the same two sticks with a
+             different integrator and integrates the ring where the page writes it in closed form (residual below
+             -60 dB), and not a thin bar's. Through the engine the first note equals the reference.
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
  Each part includes a wrong input that has to fail.
 """
@@ -505,6 +510,34 @@ with session() as page:
     okk3 = check("M7 first note through the engine", res <= -60, f"residual {res:.1f} dB over 0.95 s with the damper at 1 s")
     out["M7"] = {"plucks": rows8, "worst_residual_db": worst8, "ratios": rat, "book_cents": e_book, "grid_cents": e_grid, "slow_thumb_db": badk, "engine_residual_db": res,
                  "pass": okk0 and okk1 and okk1b and all(q["pass"] for q in rows8) and okk2 and okk3}
+
+    # ---- M8: claves
+    import clave_ref as CR
+    Cc = m["BARS"]["claves"]
+    CLV = dict(E=20e9, rho=1000, d=0.025, shear=9.8, gammaB=54, eta=117e-9, striker=0.92, grip=2, at=0.42, hit=0.3, kSoft=1e8, kHard=5e9)   # wood, size, striker and contact chosen; shear and the two losses fitted to the VCSL claves
+    okc0 = check("M8 claves constants", all(Cc[k] == v for k, v in CLV.items()), "wood, size, striker and contact chosen; shear and losses as fitted")
+    JS_CLV = """([f, h, x, sr]) => { const r = window.PhaseDesk.mallet.claveRender('claves', f, h, x, sr, {}); return { out: Array.from(r.out), gain: r.gain, w: Array.from(r.w), wB: Array.from(r.wB), L: r.L, still: r.still, contact: r.contact }; }"""
+    fD7 = 440 * 2 ** ((98 - 69) / 12); r = page.evaluate(JS_CLV, [fD7, 0.6, 0.42, 48000]); st = CR.stick(Cc, fD7, 1.0)
+    e_w = max(abs(cents(a, b)) for a, b in zip(r["w"], st["w"])); thin = (CR.ROOTS[1] / CR.ROOTS[0]) ** 2
+    okc1 = check("M8 a thick stick", e_w <= 0.01 and abs(r["L"] / st["L"] - 1) < 1e-9, f"D7: {st['L'] * 100:.1f} cm long, partials 1 : {r['w'][1] / r['w'][0]:.3f} : {r['w'][2] / r['w'][0]:.2f}; against the formula {e_w:.1e} cents")
+    okc1b = check("M8 rejects a thin bar", abs(cents(r["w"][1] / r["w"][0], thin)) > 1, f"a thin bar would ring at {thin:.2f}, {abs(cents(r['w'][1] / r['w'][0], thin)):.0f} cents away")
+    rows9, worst9 = [], -999.0
+    for midi, hard, xk in ((98, 0.6, 0.42), (86, 0.2, 0.42), (103, 0.9, 0.36)):
+        f1 = 440 * 2 ** ((midi - 69) / 12); r = page.evaluate(JS_CLV, [f1, hard, xk, 48000])
+        y, I = CR.note(Cc, m["AIR"]["c"], m["MALLET"]["v0"], f1, hard, xk, 48000, len(r["out"]) / 48000)
+        res = resid_db(np.array(r["out"]), y); okq = res <= -60 and r["still"] == 0
+        worst9 = max(worst9, res); rows9.append({"midi": midi, "hard": hard, "residual_db": res, "pass": bool(okq)})
+        check(f"M8 midi {midi} stick {hard:.1f}", okq, f"residual {res:7.1f} dB over {len(y) / 48000:.2f} s; the sticks touch for {r['contact'] * 1000:.2f} ms")
+        if midi == 98:
+            yb, _ = CR.note(dict(Cc, shear=0.0), m["AIR"]["c"], m["MALLET"]["v0"], f1, hard, xk, 48000, len(r["out"]) / 48000); badc = resid_db(np.array(r["out"]), yb)
+    okc2 = check("M8 rejects sticks that do not shear", badc > -60, f"residual {badc:.1f} dB")
+    pc = patch(root=98, v0={"inst": "claves", "decay": 3.0}, v1={"on": False})
+    info = run(page, "render", {"name": "ml", "patch": pc, "dur": 4, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_0"); ev = [e for e in info["log"] if e[0] == 0 and e[4] >= 0]; n0 = int(round(ev[0][1] * SR))
+    rr = page.evaluate(JS_CLV, [fD7, 0.6, 0.42, SR]); y, _ = CR.note(Cc, m["AIR"]["c"], m["MALLET"]["v0"], fD7, 0.6, 0.42, SR, len(rr["out"]) / SR)
+    y = y * (0.4 / np.max(np.abs(y))); seg = x[n0:n0 + len(y) - int(0.006 * SR)].astype(np.float64); res = resid_db(seg, y[:len(seg)])
+    okc3 = check("M8 first note through the engine", res <= -60, f"residual {res:.1f} dB over {len(seg) / SR:.2f} s, peak {np.max(np.abs(seg)):.3f}")
+    out["M8"] = {"blows": rows9, "worst_residual_db": worst9, "no_shear_db": badc, "engine_residual_db": res, "pass": okc0 and okc1 and okc1b and all(q["pass"] for q in rows9) and okc2 and okc3}
 
 print("MALLET TEST:", "PASS" if allok else "FAIL")
 save("result_mallet", {"pass": allok, "parts": out})

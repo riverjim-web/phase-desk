@@ -155,6 +155,17 @@ const PRESETS = {
     result: RES({ mute: false, level: -12, oct: 1, inst: 'kalimba', tone: 1, decay: 1, send: 0.35 }),
     master: { level: -4.7, roomSize: 1.8, roomDamp: 0.5 },
   },
+  sticks: {
+    tempo: 152, root: 86, scale: 'minPent', pattern: [0, null, 2, 0, null, 3, null, 1, 0, null, 2, null], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, oct: 1, pan: -0.5, level: 0, inst: 'claves', tone: 0.6, decay: 0.6, send: 0.2 }),
+      V({ on: true, drift: 22, oct: 1, pan: 0.5, level: 0, inst: 'claves', tone: 0.6, decay: 0.6, send: 0.2 }),
+      V({ drift: 34, oct: 0, pan: 0, level: -3, inst: 'claves', tone: 0.4, decay: 0.6, send: 0.2 }),
+      V({ drift: 16, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.6, spot: 'off', decay: 1, send: 0.25 }),
+    ],
+    result: RES({ mute: true, level: -10, oct: 1, inst: 'claves', tone: 0.8, decay: 0.4, send: 0.3 }),
+    master: { level: -1.5, roomSize: 1.4, roomDamp: 0.5 },
+  },
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
@@ -681,6 +692,6 @@ function createEngine(ctx, dest, opt) {
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE, barKind, claveRender, stickOf, STICK } };
 if (!document.getElementById('ring')) return;
 

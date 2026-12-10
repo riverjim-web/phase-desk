@@ -183,6 +183,21 @@ plateau (`gammaB`, `radK`, `radF`, `radP`). Level: a pluck let go at once would 
 itself at 0.2. Strike at is hidden (a tine is plucked at its tip); Strokes varies the depth and
 the place a little; Decay is a damper. Tines is the preset, plucked with the nail as recorded.
 
+**Claves.** `inst: 'claves'` is a fourth entry in `BARS`, marked `kind: 'pair'`; its strike is
+made by `claveRender()`. Built 2026-12-09. Two round hardwood sticks, free at both ends. A
+stick's partials are a thin free bar's (roots of cos·cosh = 1) each lowered by
+`1/sqrt(1 + c·root²)`, `c = (radius of gyration / length)²·(1 + shear)`: the usual first
+correction for a bar thick enough to turn and shear. Shapes are left as a thin bar's. Length
+follows from the pitch (19.5 cm at D7). The striker is a second stick tuned to `striker` (0.92)
+of the first and dying `grip` (2) times faster. It arrives at 1.5 m/s; the two meet through a
+Hertz spring at one point of each (`at`, `hit`), and four partials of each stick plus each
+stick's own flight and turn are stepped together by Runge-Kutta at 4 MHz for 4 ms, then both
+ring in closed form. Sound: each partial's acceleration through the page's dipole factor with
+the stick's diameter as the path. Level: the plain blow peaks at 0.4. Tone is labelled Stick
+and sets the contact's stiffness. Strike at is hidden. The channel follows the loop's notes, as
+if a stick were cut for every pitch (the owner leaned that way and left it to me); a real pair
+has one. Sticks is the preset, two pairs up at D7.
+
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
 rate-limited to one per 0.35 s and crossfaded over 0.15 s.
@@ -237,7 +252,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
-| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; with the motor on, a note through the engine against the reference's bar and tube put together through the two gates; the kalimba's partials against the textbook roots and against the same strip on a grid, its pluck against `tine_ref.py`, alone and through the engine; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; with the motor on, a note through the engine against the reference's bar and tube put together through the two gates; the kalimba's partials against the textbook roots and against the same strip on a grid, its pluck against `tine_ref.py`, alone and through the engine; the claves' thick sticks against the formula and a blow against `clave_ref.py`, alone and through the engine; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood, and the Motor on Alloy; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -398,6 +413,16 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   Not modelled: other tines ringing along after a pluck (plain in the recordings), buzzers, the
   box's air and sound hole, how a tine is really held (between a bridge and a bar). Still a
   guess or a choice: the soft end of Thumb, the strip's size, where and how far the thumb bends.
+- **Claves.** Built 2026-12-09 from 12 recorded hits of three pairs (Versilian Community Sample
+  Library, CC0; the owner approved the download; 4.3 MB with 10 woodblock hits not yet used; not
+  in the repo). `calibration/claves.py` and `vcsl_claves.json` hold a rough reading only: the
+  hits die so fast that their peaks are broad, and my peak finder split them. What I read off by
+  eye and built to: the note at 2.0 to 2.4 kHz; the next partial at about 2.4 times it and
+  nearly as loud; the note ringing about 0.17 s and the partial 0.07 s. `shear` 9.8 puts the
+  partial at 2.37 at D7; the two loss numbers were solved by hand from those two ring times. Not
+  fitted at all: how loud the partial is beside the note, the striker's pitch and grip, the
+  contact. The page agrees with `tests/clave_ref.py` (another integrator) to -142 dB. Nobody has
+  heard it. The cupped hand under the struck stick, a small resonator, is not modelled.
 - **Coupling, asked about on 2026-12-04** (on a guitar model most of the life came from coupling
   between parts). Here the bar and its tube are coupled both ways: the tube shortens the bar's
   ring. Not modelled: a mallet landing on a bar that is still moving (notes add up as recordings,

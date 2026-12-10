@@ -63,6 +63,17 @@ const BARS = {
     pull: 0.0015, at: 0.96, // the thumb bends the tine down this far, m, at this share of its length, and lets go (chosen)
     tauSoft: 2e-3, tauHard: 2e-5, // how long the letting go takes, s: the soft pad of a thumb (guessed) down to a nail (fitted: the recorded plucks let go at once, as far as the fit can tell)
   },
+  // Claves: two thick hardwood sticks, one struck by the other, and both ring. Built 2026-12-09 from 12 recorded hits (Versilian Community Sample
+  // Library, CC0; calibration/claves.py). A stick is a plain round bar, free at both ends, thick enough that thin-bar theory is wrong.
+  claves: {
+    name: 'Claves', kind: 'pair',
+    E: 20e9, rho: 1000, d: 0.025, // a dense hardwood (chosen, in the range of rosewood and its kin); 25 mm across (chosen). Length follows from the pitch: 20 cm at 2.3 kHz, as real ones are
+    shear: 9.8, // how much easier the wood shears than it stretches (E over the shear stiffness): fitted, it puts the second partial at 2.4 times the note at 2.3 kHz, where the recorded sticks have it (a thin bar: 2.76)
+    gammaB: 54, eta: 117e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (fitted by hand to the recordings: the note rings 0.17 s, the partial above it 0.07 s; most of the loss is the hand)
+    striker: 0.92, grip: 2, // the striking stick: its pitch beside the struck one's (one recorded pair sits there) and how much faster it dies in a closed hand (chosen)
+    at: 0.42, hit: 0.3, // where the blow lands on the struck stick and which point of the striker lands, as shares of each length (chosen: a little off both middles, so both sound their second partial)
+    kSoft: 1e8, kHard: 5e9, // how stiff the wood-on-wood contact is, N/m^1.5, along the Tone knob (chosen)
+  },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
 // stays on a bar for about 4 ms. The force goes as the squeeze to a power: 1.5 for the hard ball (Hertz, as cited), rising in a straight line to pSoft for the
@@ -394,6 +405,81 @@ function tineRender(id, f1, hard, x, sr, opt) {
   return { out, tubeOut: null, gain, peak, as: al[0], L, w, al, D, tau };
 }
 const isTine = (id) => BARS[id] && BARS[id].kind === 'tine';
+const barKind = (id) => (BARS[id] && BARS[id].kind) || '';
+
+/* claves: two thick sticks */
+// A free bar's roots (cos·cosh = 1) and shapes are known. Thickness is allowed for by the usual first correction (the bar's own turning and
+// shearing): each partial is lowered by 1/sqrt(1 + c·root²), c = (radius of gyration / length)²·(1 + shear). The shapes are left as a thin bar's.
+const STICK_MODES = 4;
+const STICK = (() => {
+  const g = (x) => Math.cos(x) * Math.cosh(x) - 1, out = [];
+  for (let n = 0; n < STICK_MODES; n++) {
+    let a = (n + 1) * Math.PI + 0.5, b = (n + 2) * Math.PI;
+    for (let it = 0; it < 80; it++) { const m = (a + b) / 2; if (g(a) * g(m) <= 0) b = m; else a = m; }
+    const beta = (a + b) / 2;
+    out.push({ beta, sigma: (Math.cosh(beta) - Math.cos(beta)) / (Math.sinh(beta) - Math.sin(beta)) });
+  }
+  return out;
+})();
+const stickPhi = (n, xi) => { const m = STICK[n], u = m.beta * xi; return Math.cosh(u) + Math.cos(u) - m.sigma * (Math.sinh(u) + Math.sin(u)); };
+// one stick tuned to f1: its length, mass, and each partial's frequency and loss
+function stickOf(C, f1, lossX) {
+  const r = C.d / 4, c0 = Math.sqrt(C.E / C.rho), b1 = STICK[0].beta;
+  const fOf = (L, n) => { const b = STICK[n].beta; return (b * b * r * c0) / (2 * Math.PI * L * L * Math.sqrt(1 + (r / L) * (r / L) * (1 + C.shear) * b * b)); };
+  let lo = 0.005, hi = 5;
+  for (let it = 0; it < 80; it++) { const m = (lo + hi) / 2; if (fOf(m, 0) > f1) lo = m; else hi = m; }
+  const L = (lo + hi) / 2, w = [], al = [];
+  for (let n = 0; n < STICK_MODES; n++) { w.push(2 * Math.PI * fOf(L, n)); al.push(lossX * (C.gammaB / 2 + (C.eta * w[n] * w[n]) / 2)); }
+  return { L, M: (C.rho * Math.PI * C.d * C.d * L) / 4, w, al };
+}
+// One blow. The striker arrives at v; the two sticks meet through a Hertz spring at one point of each, and every partial of both, with each
+// stick's own flight and turn, is stepped together through the contact (Runge-Kutta, far above the audio rate). After that both ring freely.
+function claveRender(id, f1, hard, x, sr, opt) {
+  opt = opt || {};
+  const C = BARS[id], n = STICK_MODES, A = stickOf(C, f1, 1), B = stickOf(C, f1 * C.striker, C.grip), S2 = [A, B], xs = [x, C.hit];
+  const K = Math.exp(Math.log(C.kSoft) + clamp(hard, 0, 1) * (Math.log(C.kHard) - Math.log(C.kSoft))), v0 = opt.v || MALLET.v0;
+  const ph = S2.map((s, k) => STICK.map((_, i) => stickPhi(i, xs[k]))), rg = S2.map((s, k) => (1 + 12 * (xs[k] - 0.5) * (xs[k] - 0.5)) / s.M);
+  const D = S2.map((s) => s.w.map((w) => { const kd = (w / AIR.c) * C.d; return w / (2 * Math.PI) < 0.45 * sr ? kd / Math.sqrt(1 + kd * kd) : 0; }));
+  // state: for each stick, q and p of each partial, then the contact point's own flight z and its speed
+  const N = 2 * (2 * n + 2), y = new Float64Array(N); y[2 * n + 2 + 2 * n + 1] = v0;   // the striker (second) comes in; the struck stick is the first and moves toward +
+  const force = (s) => { let d = s[2 * n + 2 + 2 * n] - s[2 * n]; for (let i = 0; i < n; i++) d += ph[1][i] * s[2 * n + 2 + i] - ph[0][i] * s[i]; return d > 0 ? K * Math.pow(d, 1.5) : 0; };
+  const rhs = (s, o) => {
+    const F = force(s);
+    for (let k = 0; k < 2; k++) {
+      const off = k * (2 * n + 2), sg = k === 0 ? 1 : -1, st = S2[k];
+      for (let i = 0; i < n; i++) { o[off + i] = s[off + n + i]; o[off + n + i] = (sg * ph[k][i] * F) / st.M - 2 * st.al[i] * s[off + n + i] - st.w[i] * st.w[i] * s[off + i]; }
+      o[off + 2 * n] = s[off + 2 * n + 1]; o[off + 2 * n + 1] = sg * rg[k] * F;
+    }
+    return F;
+  };
+  const acc = (s, F) => { let a = 0; for (let k = 0; k < 2; k++) { const off = k * (2 * n + 2), sg = k === 0 ? 1 : -1, st = S2[k]; for (let i = 0; i < n; i++) a += D[k][i] * ((sg * ph[k][i] * F) / st.M - 2 * st.al[i] * s[off + n + i] - st.w[i] * st.w[i] * s[off + i]); } return a; };
+  const os = Math.ceil(4e6 / sr), dt = 1 / (sr * os), nc = Math.round(0.004 * sr), Tc = nc / sr;   // long enough for the heaviest pair to part
+  const ring = Math.min(BAR_MAXLEN, Math.log(2000) / A.al[0]), ntot = opt.len || Math.ceil((ring + Tc) * sr), out = new Float64Array(ntot);
+  const k1 = new Float64Array(N), k2 = new Float64Array(N), k3 = new Float64Array(N), k4 = new Float64Array(N), tmp = new Float64Array(N);
+  let contact = 0;
+  for (let j = 0; j < nc; j++) {
+    out[j] = acc(y, force(y));
+    for (let q = 0; q < os; q++) {
+      if (rhs(y, k1) > 0) contact += dt;
+      for (let i = 0; i < N; i++) tmp[i] = y[i] + 0.5 * dt * k1[i]; rhs(tmp, k2);
+      for (let i = 0; i < N; i++) tmp[i] = y[i] + 0.5 * dt * k2[i]; rhs(tmp, k3);
+      for (let i = 0; i < N; i++) tmp[i] = y[i] + dt * k3[i]; rhs(tmp, k4);
+      for (let i = 0; i < N; i++) y[i] += (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+    }
+  }
+  for (let k = 0; k < 2; k++) {
+    const off = k * (2 * n + 2), st = S2[k];
+    for (let i = 0; i < n; i++) {
+      if (!D[k][i]) continue;
+      const w = st.w[i], a = st.al[i], wd = Math.sqrt(w * w - a * a), a0 = -2 * a * y[off + n + i] - w * w * y[off + i], j0 = -2 * a * a0 - w * w * y[off + n + i], sv = (j0 + a * a0) / wd;
+      for (let j = nc; j < ntot; j++) { const tt = (j - nc) / sr; out[j] += D[k][i] * Math.exp(-a * tt) * (a0 * Math.cos(wd * tt) + sv * Math.sin(wd * tt)); }
+    }
+  }
+  // level: a click is all peak, so the plain blow is set to peak at 0.4
+  let peak = 0;
+  for (let j = 0; j < ntot; j++) { const v = Math.abs(out[j]); if (v > peak) peak = v; }
+  return { out, tubeOut: null, gain: 0.4 / peak, peak, as: A.al[0], L: A.L, w: A.w, wB: B.w, al: A.al, contact, still: force(y) };
+}
 
 /* the tape library: every strike that has been asked for, at the level it will be played */
 const barTape = new Map();
@@ -404,7 +490,8 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
   if (rec && (rec.data || lean)) { barTape.delete(key); barTape.set(key, rec); return rec; }
   const f1 = 440 * Math.pow(2, (midi - 69) / 12);
   const tine = isTine(id);
-  let x = tine ? BARS[id].at : spotOf(id, spot, f1), v = tine ? 1 : MALLET.v0, gain = 0;
+  const pair = barKind(id) === 'pair';
+  let x = tine || pair ? BARS[id].at : spotOf(id, spot, f1), v = tine ? 1 : MALLET.v0, gain = 0;
   if (hand && tine) {
     // a varied pluck: a little deeper or shallower, a little further from the tip
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
@@ -414,7 +501,7 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
     x = Math.min(0.98, Math.max(0.02, x + h[1] / base.L)); v *= h[0]; gain = base.gain;
   }
-  const split = !!BARS[id].disc, r = (tine ? tineRender : barRender)(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
+  const split = !!BARS[id].disc, r = (tine ? tineRender : pair ? claveRender : barRender)(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
   if (!hand) gain = r.gain;
   const fade = Math.min(n, Math.round(0.005 * sr));
   for (let k = 0; k < n; k++) { const e = gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1); data[k] = r.out[k] * e; if (tube) tube[k] = r.tubeOut[k] * e; }
@@ -445,5 +532,5 @@ function barTubeRate(id, midi) {
 const hasMotor = (o) => !!(o && BARS[o.inst] && BARS[o.inst].disc && o.motor > 0);
 const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
 // solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note
-function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o) && !isTine(o.inst)) barShape(o.inst); }
+function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o) && !barKind(o.inst)) barShape(o.inst); }
 

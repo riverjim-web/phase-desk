@@ -60,7 +60,8 @@ at each strike:
   little below its bar (a quarter of a semitone at the bottom, more higher up), so a note swells in, leans past its level and settles. Motor turns the discs in its tube mouths so the
   note pulses; each channel has its own shaft, and two at slightly different speeds drift against each other. Alloy is a preset for two of them. **Kalimba** is a steel tine clamped at one end, plucked by
   a thumb over a small wooden box: it clinks at about 6.5 and 18 times its note for a moment, then sings. Fitted to
-  recordings of a kalimba from Tanzania. Tines is its preset.
+  recordings of a kalimba from Tanzania. Tines is its preset. **Claves** are two thick hardwood sticks, one struck by the other, both ringing
+  for a fifth of a second: the drift as rhythm alone. Sticks is their preset.
 
 ## Building and testing
 
