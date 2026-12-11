@@ -117,10 +117,11 @@ window.T = (() => {
 
   // Generic render. taps: 'out' (final stereo), 'outpre' (final stereo plus the signal before the ceiling), 'voices' (each voice alone, before its fader).
   async function render(spec) {
+    await PD.tape.loopReady;
     const sr = spec.sr || 44100, dur = spec.dur;
     const patch = PD.clone(spec.patch || PD.PRESETS[spec.preset]);
     for (const o of spec.overrides || []) PD.mutate(patch, o.path, o.val);
-    const chans = spec.taps === 'voices' || spec.taps === 'outpre' || spec.taps === 'premix' ? 4 : 2;
+    const chans = spec.taps === 'voices' || spec.taps === 'outpre' || spec.taps === 'premix' || spec.taps === 'loop' ? 4 : 2;
     const ctx = new OfflineAudioContext(chans, Math.round(sr * dur), sr);
     const merger = ctx.createChannelMerger(chans); merger.connect(ctx.destination);
     const sink = ctx.createGain(), log = [];
@@ -130,6 +131,13 @@ window.T = (() => {
     });
     if (spec.taps === 'voices') {
       for (let i = 0; i < 4; i++) eng.strips[i].input.connect(merger, 0, i);
+    } else if (spec.taps === 'loop') {
+      // what is sent to the tape (both tracks) and what comes back from it to the output bus (both tracks)
+      const L = eng.loop(), a = ctx.createChannelSplitter(2), b = ctx.createChannelSplitter(2), two = ctx.createGain();
+      two.channelCount = 2; two.channelCountMode = 'explicit';
+      for (const k of ['0', '1', '2', '3', 'r']) eng.strips[k].loop.connect(two);   // the sends, before Hold's gate
+      two.connect(a); a.connect(merger, 0, 0); a.connect(merger, 1, 1);
+      L.ret.connect(b); b.connect(merger, 0, 2); b.connect(merger, 1, 3);
     } else if (spec.taps === 'premix') {
       const a = ctx.createChannelSplitter(2), b = ctx.createChannelSplitter(2);
       eng.nodes.pre.connect(a); a.connect(merger, 0, 0); a.connect(merger, 1, 1);
@@ -152,6 +160,7 @@ window.T = (() => {
           if (e.op === 'realign') eng.realign(now, false);
           else if (e.op === 'preset') { PD.assign(eng.P, PD.PRESETS[e.val]); eng.reload(now); }
           else if (e.op === 'predict') preds[k] = eng.predictUnison(e.val || 7200);
+          else if (e.op === 'wipe') eng.loopWipe(now);
           else eng.set(e.path, e.val, now);
         }
       }
@@ -186,5 +195,29 @@ window.T = (() => {
     return { freqs: bands.map((b) => b.f), tier: bands.map((b) => b.tier), cols, mags: Array.from(out) };
   }
 
-  return { nullTest, render, chart, cq };
+  // The long loop alone: a test signal put straight onto the tape's input, and what comes back. No notes are played.
+  // signal: 'impulse' (one sample of height amp at `at` seconds) or 'sine' (freq, amp, from `at` for `len` seconds, with 5 ms fades).
+  async function loopProbe(spec) {
+    await PD.tape.loopReady;
+    const sr = spec.sr || 48000, n = Math.round(sr * spec.dur), ctx = new OfflineAudioContext(2, n, sr);
+    const merger = ctx.createChannelMerger(2); merger.connect(ctx.destination);
+    const patch = PD.clone(PD.PRESETS.classic);
+    for (const v of patch.voices) v.on = false;
+    patch.loop = Object.assign(PD.clone(PD.tape.LOOP_DEF), { on: true }, spec.loop || {});
+    const eng = PD.createEngine(ctx, ctx.createGain(), { patch }), L = eng.loop();
+    const buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0), i0 = Math.round((spec.at || 0.01) * sr);
+    if (spec.signal === 'sine') {
+      const m = Math.round((spec.len || 0.5) * sr), fade = Math.round(0.005 * sr);
+      for (let i = 0; i < m && i0 + i < n; i++) d[i0 + i] = spec.amp * Math.sin((2 * Math.PI * spec.freq * i) / sr) * Math.min(1, i / fade, (m - 1 - i) / fade);
+    } else d[i0] = spec.amp;
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(L.inp); src.connect(merger, 0, 0); src.start(0);
+    const sp = ctx.createChannelSplitter(2); L.ret.connect(sp); sp.connect(merger, 0, 1);
+    for (const e of spec.events || []) ctx.suspend(e.at).then(() => { if (e.op === 'wipe') eng.loopWipe(ctx.currentTime); else eng.set(e.path, e.val, ctx.currentTime); ctx.resume(); });
+    spec.secAtStart = eng.loopSec();
+    const out = await ctx.startRendering();
+    await put(spec.name + '_in.f32', out.getChannelData(0)); await put(spec.name + '_ret.f32', out.getChannelData(1));
+    return { sr, frames: n, sec: eng.loopSec(), built: !!L, delay: L.delay.delayTime.value, lag: { frames: PD.tape.LOOP_LAG.frames, known: PD.tape.LOOP_LAG.known } };
+  }
+
+  return { nullTest, render, chart, cq, loopProbe };
 })();

@@ -82,8 +82,8 @@ function breathTo(b, s, target, amt) {
   return b.t;
 }
 
-const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', strokes: 'varied', motor: 0, decay: 0.85, send: 0, mute: false, solo: false }, o);
-const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', strokes: 'varied', motor: 0, decay: 0.7, send: 0.35 }, o);
+const V = (o) => Object.assign({ on: false, drift: 0, level: 0, pan: 0, oct: 0, inst: 'tone', tone: 0, strike: 'soft', spot: 'off', strokes: 'varied', motor: 0, decay: 0.85, send: 0, loop: 0, mute: false, solo: false }, o);
+const RES = (o) => Object.assign({ mute: true, solo: false, pick: 'high', level: -8, pan: 0, oct: 1, inst: 'tone', tone: 0, strike: 'bell', spot: 'off', strokes: 'varied', motor: 0, decay: 0.7, send: 0.35, loop: 0 }, o);
 
 const PRESETS = {
   // Phase, as c03 wrote it: eight notes of D major pentatonic, one steady voice, one gaining a note every 20 s.
@@ -180,6 +180,32 @@ const PRESETS = {
     result: RES({ mute: true, level: -10, oct: 1, inst: 'woodblock', tone: 1, spot: 'node', decay: 0.4, send: 0.15 }),
     master: { level: -1.5, roomSize: 1.0, roomDamp: 0.5 },
   },
+  // the long loop as a slow wash: two kalimbas into slow tape, nine notes long against a loop of twelve, so what comes back never lands where it left
+  lag: {
+    tempo: 96, root: 60, scale: 'sus', pattern: [0, null, 4, null, null, 2, null, 5, null, null, 3, null], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.4, level: 0, inst: 'kalimba', tone: 0.8, decay: 2.2, send: 0.2, loop: 0.8 }),
+      V({ on: true, drift: 40, pan: 0.4, level: 0, inst: 'kalimba', tone: 0.8, decay: 2.2, send: 0.2, loop: 0.8 }),
+      V({ drift: 60, oct: 1, pan: 0, level: -5, inst: 'vibraphone', tone: 0.47, spot: 'off', decay: 2, send: 0.25, loop: 0.6 }),
+      V({ drift: 24, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3, loop: 0 }),
+    ],
+    result: RES({ mute: true, level: -12, oct: 1, inst: 'kalimba', tone: 1, decay: 1, send: 0.35 }),
+    master: { level: -6, roomSize: 2.0, roomDamp: 0.5 },
+    loop: { on: true, len: 9, back: 0.75, speed: 3.75, level: -3, hold: false, hiss: true },
+  },
+  // the long loop as a round: claves answered three notes later by themselves, and again, while the second pair drifts
+  rounds: {
+    tempo: 132, root: 86, scale: 'minPent', pattern: [0, null, null, 2, null, 0, null, null, 3, null, null, 1], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, oct: 1, pan: -0.5, level: 0, inst: 'claves', tone: 0.6, decay: 0.6, send: 0.1, loop: 0.9 }),
+      V({ on: true, drift: 30, oct: 1, pan: 0.5, level: 0, inst: 'claves', tone: 0.6, decay: 0.6, send: 0.1, loop: 0.9 }),
+      V({ drift: 44, oct: 0, pan: 0, level: -3, inst: 'woodblock', tone: 0.8, spot: 'off', decay: 0.6, send: 0.1, loop: 0.7 }),
+      V({ drift: 16, oct: -1, pan: 0.1, level: -4, inst: 'marimba', tone: 0.6, spot: 'off', decay: 1, send: 0.2, loop: 0 }),
+    ],
+    result: RES({ mute: true, level: -10, oct: 1, inst: 'claves', tone: 0.8, decay: 0.4, send: 0.2 }),
+    master: { level: -4, roomSize: 1.2, roomDamp: 0.5 },
+    loop: { on: true, len: 3, back: 0.6, speed: 7.5, level: -2, hold: false, hiss: true },
+  },
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
@@ -205,12 +231,15 @@ const PRESETS = {
   },
 };
 
+for (const k in PRESETS) if (!PRESETS[k].loop) PRESETS[k].loop = clone(LOOP_DEF);
+
 // Change the patch only. The engine wraps this and adds the audio side effects.
 function mutate(P, path, val) {
   const p = path.split('.');
   if (p[0] === 'voices') { const pv = P.voices[+p[1]], was = pv[p[2]]; pv[p[2]] = val; return { g: 'v', i: +p[1], k: p[2], was }; }
   if (p[0] === 'result') { P.result[p[1]] = val; return { g: 'r', k: p[1] }; }
   if (p[0] === 'master') { P.master[p[1]] = val; return { g: 'm', k: p[1] }; }
+  if (p[0] === 'loop') { if (!P.loop) P.loop = clone(LOOP_DEF); P.loop[p[1]] = val; return { g: 'l', k: p[1] }; }
   if (p[0] === 'step') { P.pattern[+p[1]] = val; return { g: 'p', k: 'step' }; }
   if (p[0] === 'length') {
     const old = P.pattern.length, n = clamp(val, LEN_MIN, LEN_MAX);
@@ -221,7 +250,7 @@ function mutate(P, path, val) {
   P[p[0]] = val;
   return { g: 'g', k: p[0] };
 }
-function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; if (!o.strokes) o.strokes = 'varied'; if (o.motor == null) o.motor = 0; } }
+function assign(P, src) { const s = clone(src); for (const k of Object.keys(P)) delete P[k]; Object.assign(P, s); if (P.varispeed == null) P.varispeed = 0; if (P.tape == null) P.tape = false; if (P.breathe == null) P.breathe = 0; P.loop = Object.assign(clone(LOOP_DEF), P.loop || {}); for (const o of P.voices.concat([P.result])) { if (!o.inst) o.inst = 'tone'; if (!o.spot) o.spot = 'off'; if (!o.strokes) o.strokes = 'varied'; if (o.motor == null) o.motor = 0; if (o.loop == null) o.loop = 0; } }
 // tape speed as a ratio: varispeed is kept in semitones, so 0 is exactly 1
 const speedOf = (P) => Math.pow(2, (P.varispeed || 0) / 12);
 const noteLen = (P) => 30 / (P.tempo * speedOf(P));
@@ -231,6 +260,7 @@ const noteLen = (P) => 30 / (P.tempo * speedOf(P));
 function createEngine(ctx, dest, opt) {
   opt = opt || {};
   const P = opt.patch;
+  if (!P.loop) P.loop = clone(LOOP_DEF);
   const onNote = opt.onNote || function () {};
   const lookFn = opt.look || function () { return 0.15; };
   const TC = 0.02, CAP = opt.maxOsc || MAX_OSC;
@@ -301,6 +331,72 @@ function createEngine(ctx, dest, opt) {
     if (s.pan) setP(s.pan.pan, rs.pan, t, instant);
     setP(s.send.gain, rs.send * rs.send, t, instant);
     setP(mf.gain, dbToGain(P.master.level), t, instant);
+    if (LP) for (const k of ['0', '1', '2', '3', 'r']) { const o = k === 'r' ? P.result : P.voices[+k]; setP(strips[k].loop.gain, (o.loop || 0) * (o.loop || 0), t, instant); }
+  }
+
+  /* the long loop (loop.js): a side chain off the strips, built the first time it is switched on. Until then none of it exists. */
+  // strips -> in -> [+ what comes back] -> saturation -> the tape's travel (a delay) -> the tape's loss (a short filter) -> low roll-off -> [+ hiss] -> wipe
+  //   wipe -> return -> the output bus, beside the room        wipe -> back -> the record head again
+  let LP = null;
+  const loopSec = () => clamp(P.loop.len * noteLen(P), LOOP_MIN, LOOP_MAX);
+  // the delay to ask for, in whole samples: the loop's length, less the loss filter's own half length, less what the browser adds each time round
+  const loopDelay = () => Math.max(256, Math.round(loopSec() * ctx.sampleRate) - (TAPE.taps - 1) / 2 - LOOP_LAG.frames) / ctx.sampleRate;
+  function loopConv(speed, t) {
+    const key = String(speed);
+    if (!LP.convs[key]) {
+      const c = ctx.createConvolver(), g = ctx.createGain(), h = tapeKernel(ctx.sampleRate, TAPE.speeds[key] || TAPE.speeds[7.5]), b = ctx.createBuffer(1, h.length, ctx.sampleRate);
+      b.getChannelData(0).set(h); c.normalize = false; c.buffer = b; g.gain.value = 0;
+      LP.delay.connect(c); c.connect(g); g.connect(LP.hp);
+      LP.convs[key] = { c, g };
+    }
+    return LP.convs[key];
+  }
+  function loopBuild() {
+    const sr = ctx.sampleRate, mk = () => ctx.createGain();
+    LP = { inp: mk(), rec: mk(), sat: ctx.createWaveShaper(), delay: ctx.createDelay(LOOP_MAX + 1), hp: ctx.createBiquadFilter(), play: mk(), wipe: mk(), back: mk(), ret: mk(), hissG: mk(), hiss: ctx.createBufferSource(), convs: {} };
+    LP.rec.channelCount = 2; LP.rec.channelCountMode = 'explicit';   // the tape has two tracks whatever is sent to it
+    LP.rec.gain.value = 1 / TAPE.span; LP.sat.curve = tapeCurve();
+    LP.hp.type = 'highpass'; LP.hp.frequency.value = TAPE.low; LP.hp.Q.value = 20 * Math.log10(Math.SQRT1_2);   // this filter's Q is in dB: no peak
+    const nb = Math.round(2.5 * sr), hb = ctx.createBuffer(2, nb, sr);
+    for (let c = 0; c < 2; c++) hb.getChannelData(c).set(tapeHiss(nb, c));
+    LP.hiss.buffer = hb; LP.hiss.loop = true; LP.hissG.gain.value = 0; LP.back.gain.value = 0; LP.ret.gain.value = 0;
+    const d0 = loopDelay(); LP.delay.delayTime.value = d0; LP.slide = { t0: 0, v0: d0, t1: 0, v1: d0 };
+    LP.inp.connect(LP.rec); LP.back.connect(LP.rec); LP.rec.connect(LP.sat); LP.sat.connect(LP.delay);
+    LP.hp.connect(LP.play); LP.hiss.connect(LP.hissG); LP.hissG.connect(LP.play); LP.play.connect(LP.wipe);
+    LP.wipe.connect(LP.back); LP.ret.connect(pre);
+    // what goes to the desk has not been round the ring, so it is given the browser's extra block by hand; every pass then lands on time
+    if (LOOP_LAG.frames > 0) { LP.lag = ctx.createDelay(1); LP.lag.delayTime.value = LOOP_LAG.frames / sr; LP.wipe.connect(LP.lag); LP.lag.connect(LP.ret); } else LP.wipe.connect(LP.ret);
+    for (const k of ['0', '1', '2', '3', 'r']) { const s = strips[k]; s.loop = mk(); s.loop.gain.value = 0; (s.pan || s.fader).connect(s.loop); s.loop.connect(LP.inp); }
+    LP.hiss.start(0);
+  }
+  // bring the loop in line with the patch. Moving the decks apart or changing the tempo bends what is on the tape, as it would.
+  function loopSync(t, instant) {
+    if (!LP) { if (!P.loop.on) return; loopBuild(); }
+    const L = P.loop, on = !!L.on, hold = on && !!L.hold, key = String(TAPE.speeds[L.speed] ? L.speed : 7.5);
+    setP(LP.inp.gain, on && !hold ? 1 : 0, t, instant);
+    setP(LP.back.gain, !on ? 0 : hold ? 1 : clamp(L.back, 0, 1), t, instant);
+    setP(LP.ret.gain, on ? dbToGain(L.level) : 0, t, instant);
+    setP(LP.hissG.gain, on && L.hiss ? tapeCeil() * Math.pow(10, -TAPE.snr[key] / 20) : 0, t, instant);
+    loopConv(key, t);
+    for (const k in LP.convs) setP(LP.convs[k].g.gain, k === key ? 1 : 0, t, instant);
+    // the decks' distance: a straight slide from where it is now to where it is wanted, at the pace decks can be moved
+    const d = loopDelay(), p = LP.delay.delayTime, r = LP.slide;
+    if (instant) { p.value = d; LP.slide = { t0: t, v0: d, t1: t, v1: d }; }
+    else if (Math.abs(d - r.v1) > 1e-9) {
+      const cur = t >= r.t1 ? r.v1 : t <= r.t0 ? r.v0 : r.v0 + ((r.v1 - r.v0) * (t - r.t0)) / (r.t1 - r.t0), T = Math.abs(d - cur) / (d > cur ? LOOP_OUT : LOOP_IN);
+      // Re-aiming a slide that is under way: the browser's own hand-over holds the value where it has got to. Done by hand (cancel, then set
+      // the reckoned value) one sample at the join could be read at the slide's old starting place, which is a click on the tape.
+      if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t); else { p.cancelScheduledValues(t); p.setValueAtTime(cur, t); }
+      p.linearRampToValueAtTime(d, t + T);
+      LP.slide = { t0: t, v0: cur, t1: t + T, v1: d };
+    }
+    refresh(t, instant);
+  }
+  // wipe the tape: what comes off it is thrown away for one whole pass, so nothing recorded before now is left
+  function loopWipe(t) {
+    if (!LP) return;
+    const g = LP.wipe.gain;
+    g.cancelScheduledValues(t); g.setTargetAtTime(0, t, 0.004); g.setTargetAtTime(1, t + loopSec() + 0.03, 0.004);
   }
 
   /* room: one convolver on a shared send, with a generated impulse response */
@@ -625,17 +721,20 @@ function createEngine(ctx, dest, opt) {
       if (m.k === 'drift') { const r = R[m.i]; r.target = Math.floor(r.lead + 1e-9) + 1; r.holdLeft = 0; }
       if (m.k === 'on' || m.k === 'mute' || m.k === 'solo' || m.k === 'level' || m.k === 'pan' || m.k === 'send') refresh(t);
       if (m.k === 'send' || m.k === 'on') room(t);
+      if (m.k === 'loop') refresh(t);
     } else if (m.g === 'r') { refresh(t); if (m.k === 'send') room(t); if (m.k === 'inst') warmBars(P); if (m.k === 'inst' || m.k === 'motor' || m.k === 'oct') motorSync(t); }
     else if (m.g === 'p') motorSync(t);
     else if (m.g === 'm') { if (m.k === 'level') refresh(t); else room(t); }
+    else if (m.g === 'l') loopSync(t);
     else if (m.g === 'g' && m.k === 'mode') {
       for (const r of R) { r.target = Math.floor(r.lead + 1e-9) + 1; r.holdLeft = 0; }
-    } else if (m.g === 'g' && m.k === 'varispeed') { speedSync(t); motorSync(t + lookFn()); }
+    } else if (m.g === 'g' && m.k === 'varispeed') { speedSync(t); motorSync(t + lookFn()); loopSync(t); }
+    else if (m.g === 'g' && m.k === 'tempo') loopSync(t);
     else if (m.g === 'g' && (m.k === 'root' || m.k === 'scale')) motorSync(t);
     S.rev++;
   }
   // the whole patch was replaced in place (a preset): bring the audio side in line and start from unison
-  function reload(now) { warmBars(P); motorSync(now); refresh(now); room(now); speedSync(now); if (S.started) realign(now, true); S.rev++; }
+  function reload(now) { warmBars(P); motorSync(now); refresh(now); room(now); speedSync(now); loopWipe(now); loopSync(now); if (S.started) realign(now, true); S.rev++; }
 
   // Forecast the next moment every sounding voice is aligned, by running the scheduler's own arithmetic forward.
   function predictUnison(limit) {
@@ -700,12 +799,14 @@ function createEngine(ctx, dest, opt) {
   if (roomWanted()) roomBuild(0);
   warmBars(P);
   motorSync(0, true);
+  loopSync(0, true);
 
-  return { P, R, S, B, stretch: () => (B.on ? B.m : 1), strips, nodes: { mix, pre, comp, trim, out: clip, outMeter, roomOut }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
+  return { P, R, S, B, loop: () => LP, loopWipe, loopSec, stretch: () => (B.on ? B.m : 1), strips, nodes: { mix, pre, comp, trim, out: clip, outMeter, roomOut }, feeds, schedule, set, reload, realign, predictUnison, audition, stats,
     start(now) { realign(now, true); } };
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE, barKind, claveRender, stickOf, STICK, blockRender, blockShape, blockAt, blockOf, blockSpot, BLOCK_MODES } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE, barKind, claveRender, stickOf, STICK, blockRender, blockShape, blockAt, blockOf, blockSpot, BLOCK_MODES },
+  tape: { TAPE, LOOP_DEF, LOOP_MIN, LOOP_MAX, LOOP_OUT, LOOP_IN, LOOP_LAG, loopReady, tapeLoss, tapeKernel, tapeCurve, tapeHiss, tapeCeil } };
 if (!document.getElementById('ring')) return;
 

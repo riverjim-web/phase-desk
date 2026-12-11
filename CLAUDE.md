@@ -15,11 +15,12 @@ index.html        built page, one self-contained file; this is what Pages serves
 build.py          concatenates src/ into index.html
 src/head.html     doctype, CSS, body markup, opening <script>
 src/mallet.js     the marimba, vibraphone, kalimba, claves and woodblock, modelled; renders each strike once and keeps it
-src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
+src/loop.js       the long loop's tape, modelled: what one pass through it does (loss by wavelength, saturation, hiss)
+src/engine.js     model (patch, presets, scales) and the audio engine, the long loop's side chain included; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
 calibration/      the instruments against recordings: measuring and fitting scripts, the measurements, the solver for the cuts, `roomlines.py` for recordings made in a ringing room
-tests/            offline audio tests and a touch test (see below); `draw_chart.py` draws a preset's spectrogram to a file
+tests/            offline audio tests and a touch test (see below); `draw_chart.py` draws a preset's spectrogram to a file; `webkit_check.py` tries the long loop in WebKit
 ```
 
 Edit `src/`, then run `python3 build.py`. Never edit `index.html` by hand.
@@ -28,7 +29,8 @@ Edit `src/`, then run `python3 build.py`. Never edit `index.html` by hand.
 
 **One patch.** Everything the instrument is lives in one JSON object: `tempo`, `root`, `scale`,
 `pattern` (scale degrees, `null` for a rest), `mode` (`gradual` or `step`), `holdRounds`,
-`varispeed` (semitones), `tape` (bool), `breathe` (0 to 0.5), `voices[4]`, `result`, `master`. A voice and the
+`varispeed` (semitones), `tape` (bool), `breathe` (0 to 0.5), `voices[4]`, `result`, `master`, `loop` (the long loop:
+`on`, `len` in notes, `back`, `speed`, `level`, `hold`, `hiss`). A voice and the result each also carry `loop`, their send to it. A voice and the
 result each carry `inst` (`tone`, `marimba`, `vibraphone`, `kalimba`, `claves` or `woodblock`), `spot` (where a mallet lands) and `motor` (a vibraphone's pulses a second). `mutate(P, path, val)`
 changes the patch only. `engine.set(path, val, when)` is `mutate` plus the audio side effects.
 The interface calls `setParam(path, val)`, which uses the engine once audio exists.
@@ -221,6 +223,54 @@ move) and Edge (0.04); across the tongue it always lands 0.8 of the way out (`at
 follows the loop's notes, as the claves do. Blocks is the preset: two players on a row of
 blocks from C6 up, one striking at the middle and one off it.
 
+**The long loop.** A second machine, built 2026-12-11 (the owner asked for "a whole new
+machine"; the long loop was my proposal). Two tape decks: the first records what the channels
+send it, the tape travels to the second, which plays it back a loop's length later, and `back`
+of that is sent round to the first again. `src/loop.js` holds what one pass through the tape
+does; the engine holds the side chain:
+
+    strips (after pan) -> send² -> in -> [+ back] -> saturation -> delay -> loss filter -> low roll-off -> [+ hiss] -> wipe
+    wipe -> (128 samples) -> return -> pre (the output bus, beside the room)        wipe -> back -> saturation again
+
+- *Loss by wavelength* (`tapeLoss`, `tapeKernel`): a wavelength on tape is speed over frequency.
+  The playback head's gap gives sin(x)/x with x = pi·gap/wavelength; its spacing off the tape
+  gives e^(-2·pi·spacing/wavelength), the 55 dB per wavelength of the handbooks. Both formulas
+  are cited. They are made into a symmetric 127-tap filter (a `ConvolverNode`, not normalised),
+  one for each speed, crossfaded when the speed is switched. `spacing` (0.285 micron) is fitted
+  so that one pass at 7.5 in/s is 3 dB down at 20 kHz, a Revox A77's published response; `gap`
+  (2.9 micron) is the effective gap of a head with a 100 micro-inch spacer. At 3.75 in/s the
+  same loss comes an octave lower (3 dB down at 10 kHz); at 15 in/s a pass loses 1.1 dB at 20 kHz.
+- *Low roll-off*: the browser's high-pass at 30 Hz, no peak (its Q is in dB: -3.01).
+- *Saturation*: a `WaveShaper` table of tanh, scaled so a tone peaking at `mol` (0.5, chosen)
+  comes back with 3 % third harmonic. The ceiling is `mol / drive` = 0.795. This is what bounds
+  the loop when everything comes back.
+- *Hiss*: seeded white noise added after the tape, `snr` dB below the ceiling (62 at 7.5 in/s,
+  inside the A77's published 58 to 66; 58 and 64 at the other speeds, chosen). It goes round
+  with everything else, so it builds up.
+- *Length*: `len` notes of the desk's tempo, so returns fall in time; the delay is whole
+  samples, less the filter's half length, less the browser's ring lag (next point). Changing it
+  (or the tempo, or Varispeed) slides the decks at a fixed pace, `LOOP_OUT` and `LOOP_IN`, which
+  bends what is on the tape a fourth down or up while they move; they stop exactly on the new
+  length. A slide re-aimed mid-way is handed over with `cancelAndHoldAtTime`: done by hand
+  (cancel, then set the reckoned value) Chrome read one sample at the slide's old starting
+  place, a click on the tape, which the click test found.
+- *The ring lag*: in Chrome and in WebKit, sound that goes round a ring of nodes comes back 128
+  samples later than the delay asked for, every time round (the first pass, which has not been
+  round, is on time). `loopReady` measures this once when the page loads, off the air (a click
+  round a small ring), into `LOOP_LAG.frames`; the delay asks for that much less, and the
+  return to the desk is given the same amount by a small delay of its own. Anything that
+  renders offline awaits `loopReady` first (the chart recorder and the test harness do).
+- *Hold* shuts the input and sends everything back. *Wipe* (`eng.loopWipe`) throws away what
+  comes off the tape for one whole pass. Loading a preset wipes.
+- With the loop off none of it exists: the nodes are built the first time `loop.on` is true
+  (invariant 1; `test_loop.py` L1 and the null test).
+- The chart recorder draws what comes back from the tape in its own ink (`loop`).
+- Time Lag (kalimbas into slow tape, nine notes long against a loop of twelve) and Rounds
+  (claves answered three notes later) are the presets.
+Not modelled: the tape's speed wavering. The browser's delay reads between samples in a
+straight line, which would dull the highs by an amount of its own if the delay were kept moving,
+so wow and flutter were left out and the delay sits on whole samples.
+
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
 rate-limited to one per 0.35 s and crossfaded over 0.15 s.
@@ -262,8 +312,11 @@ Chrome is found in `/Applications` automatically; set `CHROME_PATH` to override,
 `playwright install chromium` if there is none. Then:
 
 ```
-python3 build.py && python3 tests/run_all.py      # about 8 minutes
+python3 build.py && python3 tests/run_all.py      # about 12 minutes
 ```
+
+The tests serve the page on port 8765. If something else on the machine holds it (another
+session did on 2026-12-11), set `PHASE_DESK_PORT` to a free one.
 
 Each test loads the real `index.html` in headless Chrome, renders audio through an
 `OfflineAudioContext` stepped in 25 ms ticks exactly as the live page runs, uploads raw float32
@@ -276,6 +329,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
 | `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; with the motor on, a note through the engine against the reference's bar and tube put together through the two gates; the kalimba's partials against the textbook roots and against the same strip on a grid, its pluck against `tine_ref.py`, alone and through the engine; the claves' thick sticks against the formula and a blow against `clave_ref.py`, alone and through the engine; the woodblock's tongue against `block_ref.py` (the same problem built with numpy and scipy) and against 180 shapes in place of 60, the silent partials of a middle blow and of a blow at Node, a blow against the reference, alone and through the engine; wrong inputs are rejected | partials within 1 cent (the woodblock's nine against 180 shapes: 5 cents); residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_loop.py` | The long loop: with it off none of it exists; one pass against the two loss formulas and the low roll-off at all three speeds; the top level (3 % third harmonic) and a quiet tone unchanged; every pass back on time to the sample, also after the decks are moved; a note round the loop against `loop_ref.py`, an independent version of the whole chain, for one pass, many, and everything coming back; Hold, Wipe, the hiss level; wrong tape speed and wrong share coming back are rejected | response within 0.1 dB, 100 Hz to 16 kHz; 3 dB points within 2 %; third harmonic 3.0 % within 0.1; residual below -60 dB; hiss within 0.5 dB |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood, and the Motor on Alloy; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -534,6 +588,17 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   The page agrees with `tests/block_ref.py` to -132 dB or better. Over every third pitch from
   C2 to C8, all 16 beaters and all four places (1600 notes) the beater always leaves the tongue
   before the stepping stops (1.65 ms at most, of 4).
+- **The long loop.** Built 2026-12-11 and proven only by measurement; nobody has heard it. One
+  pass agrees with the formulas within 0.05 dB (100 Hz to 16 kHz), the page agrees with
+  `tests/loop_ref.py` to -69 dB or better over many passes, and passes land on time to the
+  sample in Chrome and in Playwright's WebKit (`tests/webkit_check.py`: no page errors, ring lag
+  128 there too, Time Lag renders). Not tried on a phone. Unknowns there: whether the ring lag
+  is measured correctly on iOS (if `LOOP_LAG.known` is false the page assumes 128), and the
+  cost of the extra nodes. Chosen, not measured: the top level against the desk's own levels,
+  the hiss at the slower and faster speeds, the pace at which the decks slide, both presets'
+  settings. From memory or one search, not from the handbooks themselves: the gap of a
+  domestic head and the A77's figures (a web search on 2026-12-11 confirmed the response and
+  the range of noise figures).
 - **Recordings made in rooms (found 2026-12-11).** The Versilian claves and woodblock recordings
   were made at a distance in rooms that ring longer than the instruments. In the old files
   (`claves_*.wav`, `wood_click*.wav`) the two channels are one signal for the first 5 ms and
@@ -587,12 +652,17 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - On 2026-12-03 the owner asked for a link from the page to the repo so agents that only fetch
   the page can find the notes. The footer and the meta description carry it; the repo address is
   the one place the account name appears. `charts/` holds sample pictures for the README (Classic
-  twice, Rosewood once, Alloy once, Blocks once), made with the page's own key (`tests/draw_chart.py`); redraw them if the chart's look changes.
+  twice, Rosewood once, Alloy once, Blocks once, Time Lag once), made with the page's own key (`tests/draw_chart.py`); redraw them if the chart's look changes.
 - On 2026-12-04 the owner asked for physically modelled mallet instruments and agreed the order:
   marimba first (done), then vibraphone (built and fitted to recordings the same day; no motor yet), then claves or woodblock. On 2026-12-06, asked which idiophone next, the owner chose the kalimba over claves because it was the one I said I would most enjoy; claves or woodblock are still open. He also agreed that on a mallet
   channel Tone becomes the mallet and Strike becomes where on the bar it lands. Design choice made
   then: a strike is modelled once and kept like a recording, which suits the tape desk and is cheap
   on a phone.
+- On 2026-12-11 the owner proposed "an entirely new tool, a separate part of the mixing desk",
+  asked what I would build, and chose my proposal, the long loop, over his own unstated ideas.
+  He liked that it is about what carries over each time round and what is lost on each pass.
+  My choices within it: length counted in notes; a real machine's published response as the
+  target for one pass; no wow and flutter until it can be done honestly.
 - On 2026-12-11 the owner offered a day to build whatever I liked; I chose a woodblock, from
   the recordings already downloaded. He agreed that it follows the loop's notes like the claves.
   The same day he agreed to the claves' corrected ring times, with the Room send as the way to
@@ -636,6 +706,14 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **Claves, a proper fit.** The loss law is now fitted; the contact, the striker's grip and
   where the blow lands are still chosen. The three recorded pairs differ from each other more
   than the model differs from any of them.
+- **Wow and flutter for the long loop.** Needs a delay that reads between samples properly, which
+  means the loop's inside as an AudioWorklet (the browser's own delay reads in a straight line).
+  Two decks waver independently, so what is recorded at one speed is played at another.
+- **A drawing of the long loop that moves**: reels turning, the tape's distance to scale.
+- **The live room** and **the beat desk**: two other machines I offered on 2026-12-11. The first:
+  the instruments drawn to scale from their own physics and playable by hand, where you tap
+  being where the mallet lands. The second: pairs of bars tuned slightly apart, as Balinese
+  pairs are, so they beat: drift in pitch where the desk drifts in time.
 - **Build-up:** a voice fills in its pattern a note at a time, swapping rests for beats, until
   it locks against the others (the process of Reich's Music for Pieces of Wood, which is not
   phasing; no figure of his to be used). Floated on 2026-12-11; the owner called it worth

@@ -10,7 +10,7 @@ const VIEWS = {
   close: { z: 2, pps: 200, rowSec: 10, rowH: 192, maxRows: 9, open: 9 },
   long: { z: 1, pps: 100, rowSec: 12, rowH: 96, maxRows: 16, open: 12 },
 };
-const INKS = { 0: [0.84, 0.42, 0.06], 1: [0.04, 0.5, 0.48], 2: [0.78, 0.2, 0.46], 3: [0.25, 0.35, 0.84], r: [0.22, 0.19, 0.16], room: [0.5, 0.52, 0.54] };
+const INKS = { 0: [0.84, 0.42, 0.06], 1: [0.04, 0.5, 0.48], 2: [0.78, 0.2, 0.46], 3: [0.25, 0.35, 0.84], r: [0.22, 0.19, 0.16], room: [0.5, 0.52, 0.54], loop: [0.42, 0.47, 0.12] };
 const PAPER = [244, 238, 222], CHART_INK = '#2a2622';
 
 function offlineCtx(ch, frames, sr) {
@@ -31,7 +31,9 @@ function chartPlan(patch, view) {
   const voices = chans.slice();
   if (!P.result.mute && (!solo || P.result.solo) && P.result.level > -59.5 && fed.length > 1) chans.push('r');
   if (!chans.length) return null;
-  if (chans.some((k) => (k === 'r' ? P.result : P.voices[+k]).send > 0.001)) chans.push('room');
+  const strips = chans.slice();
+  if (strips.some((k) => (k === 'r' ? P.result : P.voices[+k]).send > 0.001)) chans.push('room');
+  if (P.loop && P.loop.on && strips.some((k) => ((k === 'r' ? P.result : P.voices[+k]).loop || 0) > 0.001)) chans.push('loop');
 
   const v = speedOf(P);
   let lo = Infinity, hi = 0;
@@ -50,18 +52,19 @@ function chartPlan(patch, view) {
   const u = eng.predictUnison(maxRows * V.rowSec - 3);
   const rows = u ? clamp(Math.ceil((u.mid + 3) / V.rowSec), 4, maxRows) : Math.min(V.open, maxRows);
   // room above the top note for its strike, or for a bar's partial at four times its pitch (and ten times the lowest note's)
-  const bars = chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k]));
+  const bars = strips.some((k) => isBar(k === 'r' ? P.result : P.voices[+k]));
   const fLo = lo / 1.3, fHi = Math.min(0.45 * sr, fLo * 45, Math.max(hi * 4.6, fLo * 8, bars ? lo * 11.5 : 0));
   return { P, V, sr, chans, rows, dur: rows * V.rowSec, fLo, fHi, unison: u ? u.mid : null };
 }
 
 // Render the plan through the real engine, ticked every 25 ms as the live page is. One mono channel per strip, after its fader.
 async function chartAudio(plan, progress) {
+  await loopReady;
   const n = plan.chans.length, ctx = offlineCtx(n, Math.ceil(plan.sr * plan.dur), plan.sr);
   const merger = ctx.createChannelMerger(n);
   merger.connect(ctx.destination);
   const eng = createEngine(ctx, ctx.createGain(), { patch: clone(plan.P) });
-  plan.chans.forEach((k, c) => (k === 'room' ? eng.nodes.roomOut : eng.strips[k].fader).connect(merger, 0, c));
+  plan.chans.forEach((k, c) => (k === 'room' ? eng.nodes.roomOut : k === 'loop' ? eng.loop().ret : eng.strips[k].fader).connect(merger, 0, c));
   const TICK = 0.025, ticks = Math.floor((plan.dur - 0.02) / TICK);
   let err = null;
   eng.start(0); eng.schedule(0);
@@ -173,7 +176,7 @@ async function chartDraw(cv, plan, audio, info, step) {
   for (let r = 0; r < plan.rows; r++) {
     for (let q = 0; q < rgb.length; q += 3) { rgb[q] = PAPER[0]; rgb[q + 1] = PAPER[1]; rgb[q + 2] = PAPER[2]; }
     for (let c = 0; c < audio.length; c++) {
-      const ink = INKS[plan.chans[c]], wgt = plan.chans[c] === 'room' ? 0.45 : 1;
+      const ink = INKS[plan.chans[c]], wgt = plan.chans[c] === 'room' ? 0.45 : plan.chans[c] === 'loop' ? 0.7 : 1;
       for (let c0 = 0; c0 < cols; c0 += SL) {
         cqColumns(srcs[c], bands, V.pps, r * cols + c0, r * cols + c0 + SL, mags);
         for (let x = 0; x < SL; x++) for (let k = 0; k < nb; k++) {

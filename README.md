@@ -38,6 +38,11 @@ spacing alone:
 
 ![Blocks, close-up: two modelled woodblocks sliding apart](charts/blocks-close.png)
 
+Time Lag, two kalimbas sent round the long loop. The olive ink is what comes back from the tape, nine notes after it was played, and again
+nine notes after that, a little quieter and duller each time:
+
+![Time Lag, close-up: two kalimbas and their returns from a long tape loop](charts/lag-close.png)
+
 ## Playing it
 
 - **The reel is the score.** Each cream mark on the tape is one step, and its distance from the hub
@@ -71,11 +76,18 @@ spacing alone:
   are fitted to recordings of one block. A blow at the middle sounds the note and a partial at 2.2 times it; a blow toward an end
   sets the tongue twisting as well. Each note has a block of its own, larger for lower notes. Blocks is its preset.
 
+- **The long loop** is a second machine: two more tape decks with the tape running from one to the other. Each channel has a Loop send.
+  What is sent is recorded on the first deck and played back by the second a loop's length later, and Comes back sets how much goes round
+  again, so a slow round builds itself. One pass through the tape is modelled: highs lost by wavelength (the textbook rules for a playback
+  head's gap and its spacing off the tape, so slower tape dulls an octave sooner), a low roll-off, saturation and hiss, with one pass at 7½
+  inches a second 3 dB down at 20 kHz as a good machine of the time was. Hold keeps what is on the tape going round, wearing as it goes; Wipe
+  clears it. Time Lag and Rounds are its presets. The tape's speed does not waver; that is not modelled.
+
 ## Building and testing
 
 ```
 python3 build.py              # src/ -> index.html
-python3 tests/run_all.py      # offline audio tests and a touch test, about 8 minutes
+python3 tests/run_all.py      # offline audio tests and a touch test, about 12 minutes
 ```
 
 `CLAUDE.md` describes the architecture, the test criteria and what has not been verified yet.

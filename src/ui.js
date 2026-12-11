@@ -17,7 +17,7 @@ const pathOf = (k, p) => (k === 'r' ? 'result.' + p : k === 'm' ? 'master.' + p 
 const fmt = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-function setParam(path, val) { if (eng) eng.set(path, val); else mutate(patch, path, val); predAt = 0; }
+function setParam(path, val) { if (eng) eng.set(path, val); else mutate(patch, path, val); predAt = 0; loopText(); }
 
 /* the tick marks around every knob, as one mask so they take the color of the panel lettering */
 (() => {
@@ -160,6 +160,7 @@ bindFader($('decay'), dparam('decay', Object.assign(log(0.08, 3, 2), { text: (v)
 bindFader($('motor'), dparam('motor', Object.assign(lin(0, 13.5, 0.1), { text: (v) => (v < 0.05 ? 'off' : v.toFixed(1) + ' a second'), def: () => 0, out: $('motorOut'), kstep: 0.02 })));
 bindFader($('pan'), dparam('pan', Object.assign(lin(-1, 1, 0.05), { text: (v) => { const n = Math.round(Math.abs(v) * 100); return n < 3 ? 'center' : (v < 0 ? 'L ' : 'R ') + n; }, def: () => 0, out: $('panOut'), kstep: 0.025 })));
 bindFader($('send'), dparam('send', Object.assign(lin(0, 1, 0.01), { text: (v) => String(Math.round(v * 100)), def: () => 0, out: $('sendOut'), kstep: 0.05 })));
+bindFader($('loopSend'), dparam('loop', Object.assign(lin(0, 1, 0.01), { get: () => objOf(sel).loop || 0, text: (v) => String(Math.round(v * 100)), def: () => 0, out: $('loopSendOut'), kstep: 0.05 })));
 bindFader($('size'), { get: () => patch.master.roomSize, set: (v) => setParam('master.roomSize', v), ...log(0.6, 5, 1), text: (v) => v.toFixed(1) + ' s', def: () => 2.4, out: $('sizeOut'), kstep: 0.04 });
 bindFader($('damp'), { get: () => patch.master.roomDamp, set: (v) => setParam('master.roomDamp', v), ...lin(0, 1, 0.05), text: (v) => Math.round(v * 100) + '%', def: () => 0.5, out: $('dampOut'), kstep: 0.05 });
 bindFader($('tempo'), { get: () => patch.tempo, set: (v) => setParam('tempo', v), ...lin(80, 208, 1), text: (v) => '♩ = ' + v, def: () => 160, out: $('tempoOut'), kstep: 1 / 128 });
@@ -237,6 +238,26 @@ const lenStep = (d) => { setParam('length', patch.pattern.length + d); if (selSt
 $('lenDown').addEventListener('click', () => lenStep(-1));
 $('lenUp').addEventListener('click', () => lenStep(1));
 
+/* the long loop: two more decks */
+const loopOf = () => patch.loop || LOOP_DEF;
+bindFader($('loopLen'), { get: () => loopOf().len, set: (v) => setParam('loop.len', v), ...lin(1, 32, 0.5), text: (v) => v + (v === 1 ? ' note' : ' notes'), def: () => 8, out: $('loopLenOut'), kstep: 1 / 62 });
+bindFader($('loopBack'), { get: () => loopOf().back, set: (v) => setParam('loop.back', v), ...lin(0, 1, 0.01), text: (v) => Math.round(v * 100) + '%', def: () => 0.5, out: $('loopBackOut'), kstep: 0.02 });
+bindFader($('loopLevel'), { get: () => loopOf().level, set: (v) => setParam('loop.level', v), ...lin(-24, 6, 0.5), text: (v) => (v > 0 ? '+' : '') + v.toFixed(1) + ' dB', def: () => 0, out: $('loopLevelOut'), kstep: 1 / 60 });
+function loopText() {
+  const L = loopOf(), sec = clamp(L.len * noteLen(patch), LOOP_MIN, LOOP_MAX), cm = sec * (TAPE.speeds[L.speed] || TAPE.speeds[7.5]) * 100;
+  const sending = patch.voices.some((v) => v.on && (v.loop || 0) > 0.001) || (patch.result.loop || 0) > 0.001;
+  $('loopOn').setAttribute('aria-pressed', String(!!L.on)); $('loopHold').setAttribute('aria-pressed', String(!!L.hold)); $('loopHiss').setAttribute('aria-pressed', String(!!L.hiss));
+  $('loopTape').textContent = sec.toFixed(2) + ' s · ' + (cm >= 100 ? (cm / 100).toFixed(2) + ' m' : Math.round(cm) + ' cm') + ' of tape';
+  $('loopOut').textContent = !L.on ? 'Off. A second machine: what the channels send is recorded on one deck and played back by the other a loop\u2019s length later, and some of it goes round again.'
+    : (L.hold ? 'Holding: nothing new is recorded, and what is on the tape goes round, wearing as it goes.' : sending ? 'Recording what the channels send, and playing it back ' + sec.toFixed(2) + ' s later.' : 'On, but no channel is sending to it. Open a channel and turn up Loop.');
+  const sp = document.getElementById('loopSpeed-' + String(L.speed).replace('.', '')); if (sp) sp.checked = true;
+}
+$('loopOn').addEventListener('click', () => setParam('loop.on', !loopOf().on));
+$('loopHold').addEventListener('click', () => setParam('loop.hold', !loopOf().hold));
+$('loopHiss').addEventListener('click', () => setParam('loop.hiss', !loopOf().hiss));
+$('loopWipe').addEventListener('click', () => { if (eng) eng.loopWipe(ctx.currentTime); });
+for (const el of document.querySelectorAll('input[name=loopSpeed]')) el.addEventListener('change', () => setParam('loop.speed', +el.value));
+
 /* presets and transport */
 function tapeLamp() {
   $('tape').setAttribute('aria-pressed', String(!!patch.tape));
@@ -246,7 +267,7 @@ $('tape').addEventListener('click', () => { setParam('tape', !patch.tape); tapeL
 function syncAll() {
   $('key').value = String(patch.root); $('scale').value = patch.scale;
   $('mode-' + patch.mode).checked = true;
-  tapeLamp(); refreshStrips(); showDrawer(); stepLabel();
+  tapeLamp(); refreshStrips(); showDrawer(); stepLabel(); loopText();
   warmBars(patch);
 }
 for (const el of document.querySelectorAll('input[name=preset]')) el.addEventListener('change', () => {
@@ -533,15 +554,15 @@ function chartInfo(plan) {
   if (P.breathe > 0.005) line.push('breathe −' + Math.round(P.breathe * 100) + '%');
   if (sp) line.push('varispeed ' + SPEED.text(sp));
   if (P.tape) line.push('tape on');
-  const legend = { r: 'result' + (isBar(P.result) ? ', ' + BARS[P.result.inst].name.toLowerCase() : ''), room: 'room' }, seen = {};
+  const legend = { r: 'result' + (isBar(P.result) ? ', ' + BARS[P.result.inst].name.toLowerCase() : ''), room: 'room', loop: 'back from the tape, ' + P.loop.len + ' notes on' }, seen = {};
   for (const k of plan.chans) {
-    if (k === 'r' || k === 'room') continue;
+    if (k === 'r' || k === 'room' || k === 'loop') continue;
     const v = P.voices[+k];
     legend[k] = LABEL[k] + (isBar(v) ? ', ' + BARS[v.inst].name.toLowerCase() : '') + ', ' + (v.drift ? 'gains a note every ' + v.drift + ' s' : 'steady');
     for (const d of P.pattern) if (d != null) seen[degToMidi(P, d) + 12 * v.oct] = 1;
   }
   const pitches = Object.keys(seen).map(Number).sort((a, b) => a - b).map((m) => { const f = 440 * Math.pow(2, (m - 69) / 12) * speedOf(P); return { f, name: sp ? Math.round(f) + ' Hz' : midiName(m) }; });
-  return { title, line: line.join(' · '), legend, pitches, bars: plan.chans.some((k) => k !== 'room' && isBar(k === 'r' ? P.result : P.voices[+k])), tines: plan.chans.some((k) => k !== 'room' && isTine((k === 'r' ? P.result : P.voices[+k]).inst)), kinds: plan.chans.filter((k) => k !== 'room').map((k) => (k === 'r' ? P.result : P.voices[+k])).filter(isBar).map((o) => barKind(o.inst) || 'bar') };
+  return { title, line: line.join(' · '), legend, pitches, bars: plan.chans.some((k) => k !== 'room' && k !== 'loop' && isBar(k === 'r' ? P.result : P.voices[+k])), tines: plan.chans.some((k) => k !== 'room' && k !== 'loop' && isTine((k === 'r' ? P.result : P.voices[+k]).inst)), kinds: plan.chans.filter((k) => k !== 'room' && k !== 'loop').map((k) => (k === 'r' ? P.result : P.voices[+k])).filter(isBar).map((o) => barKind(o.inst) || 'bar') };
 }
 async function drawSpectrogram() {
   if (chartBusy) return;

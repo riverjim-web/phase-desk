@@ -65,7 +65,7 @@ results = {"sweeps": {}, "actions": {}, "cap": {}}
 allok = True
 with session() as page:
     presets = page.evaluate("() => window.PhaseDesk.clone(window.PhaseDesk.PRESETS)")
-    only = [a for a in sys.argv[1:] if a != "actions"] or ([] if "actions" in sys.argv else ["tide", "engine", "rosewood", "alloy"])
+    only = [a for a in sys.argv[1:] if a != "actions"] or ([] if "actions" in sys.argv else ["tide", "engine", "rosewood", "alloy", "lag"])
     for key in only:
         patch = presets[key]
         paths = {}
@@ -77,6 +77,8 @@ with session() as page:
         paths.update(MASTER)
         if key == "alloy":   # the vibraphone's own control: the motor, on a voice and on the result
             paths = {"voices.0.motor": lambda p: 13.5 * p, "result.motor": lambda p: 13.5 * p}
+        if key == "lag":   # the long loop's own controls, and the tempo, which its length follows
+            paths = {"loop.len": lambda p: round((1 + 31 * p) * 2) / 2, "loop.back": lambda p: round(p, 2), "loop.level": lambda p: round((-24 + 30 * p) * 2) / 2, "voices.0.loop": lambda p: round(p, 2), "tempo": MASTER["tempo"]}
         for path, f in paths.items():
             default = get(patch, path)
             tag = f"{key}_{path.replace('.', '-')}"
@@ -139,6 +141,19 @@ with session() as page:
             print(f"{a:7s} {label:38s} {db(x):7.1f} dBFS  held still {db(s_):7.1f}  limit {db(limit):7.1f}  {'ok' if ok else 'FAIL'}")
         allok = allok and seg_ok
         results["actions"][a] = segs
+
+    # the long loop's switches in one take: Hold, Hiss, the three tape speeds, Wipe, the machine off and on, a send shut and opened
+    if not sys.argv[1:] or "actions" in sys.argv or "lag" in sys.argv:
+        lacts = [(1.0, {"path": "loop.hold", "val": True}), (1.6, {"path": "loop.hold", "val": False}), (2.0, {"path": "loop.hiss", "val": False}), (2.3, {"path": "loop.hiss", "val": True}),
+                 (2.6, {"path": "loop.speed", "val": 15}), (3.0, {"path": "loop.speed", "val": 3.75}), (3.4, {"path": "loop.speed", "val": 7.5}), (3.8, {"op": "wipe"}),
+                 (4.6, {"path": "loop.on", "val": False}), (5.2, {"path": "loop.on", "val": True}), (5.6, {"path": "voices.0.loop", "val": 0}), (5.9, {"path": "voices.0.loop", "val": 0.8})]
+        run(page, "render", {"name": "act", "preset": "lag", "dur": 7.0, "sr": SR, "taps": "out", "events": [dict(e, tick=tk(t)) for t, e in lacts]})
+        x = peak_of("act"); refs = []
+        for ov in ([], [{"path": "loop.speed", "val": 15}], [{"path": "loop.speed", "val": 7.5}]):
+            run(page, "render", {"name": "st", "preset": "lag", "dur": 4, "sr": SR, "taps": "out", "overrides": ov}); refs.append(peak_of("st"))
+        limit = max(2 * max(refs), FLOOR); ok = x <= limit; allok = allok and ok
+        results["actions"]["lag"] = {"hf_peak_dbfs": db(x), "still_hf_peak_dbfs": db(max(refs)), "limit_dbfs": db(limit), "pass": bool(ok)}
+        print(f"{'lag':7s} {'hold, hiss, tape speed, wipe, off and on':38s} {db(x):7.1f} dBFS  held still {db(max(refs)):7.1f}  limit {db(limit):7.1f}  {'ok' if ok else 'FAIL'}")
 
     # oscillator cap: four voices and the result strip, 3 s decays, fastest tempo. Compared with the same patch uncapped.
     over = presets["engine"]

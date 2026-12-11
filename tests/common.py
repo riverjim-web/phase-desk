@@ -12,7 +12,7 @@ from server import serve
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
-PORT = 8765
+PORT = int(os.environ.get("PHASE_DESK_PORT", "8765"))   # set PHASE_DESK_PORT when something else on the machine holds 8765
 
 
 @contextmanager

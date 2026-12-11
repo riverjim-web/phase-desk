@@ -236,6 +236,12 @@ select {
 footer { font: 400 0.8rem var(--font-typed); color: var(--muted); }
 footer a { color: inherit; }
 
+/* the long loop: two more decks, and the tape that runs from one to the other */
+.loopdeck { gap: 14px; margin-top: 22px; }
+.loopart { width: min(100%, 520px); height: auto; display: block; margin: 0 auto; color: var(--deck-ink); }
+.loopart text { font: 400 9px var(--font-typed); fill: currentColor; }
+.loopdeck .cell.sw .bank { margin-top: 2px; }
+
 /* the chart recorder: the patch drawn on paper, one ink per channel */
 .chart { gap: 14px; }
 .charthead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
@@ -266,6 +272,8 @@ a.key { text-decoration: none; }
       <label><input type="radio" name="preset" id="preset-tines" value="tines"><span>Tines</span></label>
       <label><input type="radio" name="preset" id="preset-sticks" value="sticks"><span>Sticks</span></label>
       <label><input type="radio" name="preset" id="preset-blocks" value="blocks"><span>Blocks</span></label>
+      <label><input type="radio" name="preset" id="preset-lag" value="lag"><span>Time Lag</span></label>
+      <label><input type="radio" name="preset" id="preset-rounds" value="rounds"><span>Rounds</span></label>
     </div>
   </header>
 
@@ -336,6 +344,7 @@ a.key { text-decoration: none; }
             <div class="cell" data-for="vr" data-inst="vibraphone"><div class="knob" id="motor" aria-labelledby="lg-motor"></div><span class="lg" id="lg-motor">Motor</span><output id="motorOut" for="motor"></output></div>
             <div class="cell" data-for="vr"><div class="knob" id="pan" aria-labelledby="lg-pan"></div><span class="lg" id="lg-pan">Pan</span><output id="panOut" for="pan"></output></div>
             <div class="cell" data-for="vr"><div class="knob" id="send" aria-labelledby="lg-send"></div><span class="lg" id="lg-send">Room</span><output id="sendOut" for="send"></output></div>
+            <div class="cell" data-for="vr"><div class="knob" id="loopSend" aria-labelledby="lg-loopSend"></div><span class="lg" id="lg-loopSend">Loop</span><output id="loopSendOut" for="loopSend"></output></div>
             <div class="cell" data-for="m"><div class="knob" id="size" aria-labelledby="lg-size"></div><span class="lg" id="lg-size">Room size</span><output id="sizeOut" for="size"></output></div>
             <div class="cell" data-for="m"><div class="knob" id="damp" aria-labelledby="lg-damp"></div><span class="lg" id="lg-damp">Room damp</span><output id="dampOut" for="damp"></output></div>
           </div>
@@ -390,6 +399,39 @@ a.key { text-decoration: none; }
     </section>
   </div>
 
+  <section class="deck loopdeck" aria-label="Long loop: two tape decks">
+    <div class="charthead">
+      <button class="key" id="loopOn" type="button" aria-pressed="false"><i class="lamp"></i><span>Long loop</span></button>
+      <button class="key" id="loopHold" type="button" aria-pressed="false"><i class="lamp"></i><span>Hold</span></button>
+      <button class="key" id="loopWipe" type="button">Wipe</button>
+      <button class="key" id="loopHiss" type="button" aria-pressed="true"><i class="lamp"></i><span>Hiss</span></button>
+      <output id="loopOut" for="loopOn"></output>
+    </div>
+    <svg class="loopart" viewBox="0 0 360 84" role="img" aria-label="Two tape decks. The tape runs from the left deck, which records, to the right deck, which plays it back.">
+      <g fill="none" stroke="currentColor" stroke-width="1.4">
+        <circle cx="48" cy="36" r="30"/><circle cx="48" cy="36" r="10"/><circle cx="48" cy="36" r="2.5" fill="currentColor"/>
+        <circle cx="312" cy="36" r="30"/><circle cx="312" cy="36" r="10"/><circle cx="312" cy="36" r="2.5" fill="currentColor"/>
+        <path d="M48 66 H312" stroke-width="2.2"/>
+        <rect x="86" y="60" width="16" height="12" rx="2" fill="currentColor"/><rect x="258" y="60" width="16" height="12" rx="2" fill="currentColor"/>
+        <path d="M170 61 l8 5 l-8 5" stroke-width="1.2"/>
+      </g>
+      <text x="94" y="82" text-anchor="middle">records</text><text x="266" y="82" text-anchor="middle">plays</text>
+      <text x="180" y="54" text-anchor="middle" id="loopTape"></text>
+    </svg>
+    <div class="dials">
+      <div class="cell big"><div class="knob" id="loopLen" aria-labelledby="lg-loopLen"></div><span class="lg" id="lg-loopLen">Length</span><output id="loopLenOut" for="loopLen"></output></div>
+      <div class="cell big"><div class="knob" id="loopBack" aria-labelledby="lg-loopBack"></div><span class="lg" id="lg-loopBack">Comes back</span><output id="loopBackOut" for="loopBack"></output></div>
+      <div class="cell big"><div class="knob" id="loopLevel" aria-labelledby="lg-loopLevel"></div><span class="lg" id="lg-loopLevel">Return</span><output id="loopLevelOut" for="loopLevel"></output></div>
+      <div class="cell sw"><span class="lg" id="lg-loopSpeed">Tape speed, inches a second</span>
+        <div class="bank" role="radiogroup" aria-labelledby="lg-loopSpeed">
+          <label><input type="radio" name="loopSpeed" id="loopSpeed-375" value="3.75"><i></i><span>3¾</span></label>
+          <label><input type="radio" name="loopSpeed" id="loopSpeed-75" value="7.5"><i></i><span>7½</span></label>
+          <label><input type="radio" name="loopSpeed" id="loopSpeed-15" value="15"><i></i><span>15</span></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="deck chart" aria-label="Chart recorder">
     <div class="charthead">
       <button class="key" id="chartDraw" type="button" aria-pressed="false"><i class="lamp"></i><span>Draw spectrogram</span></button>
@@ -420,6 +462,7 @@ a.key { text-decoration: none; }
     <p>Kalimba is a different kind of bar: a steel tine clamped at one end, bent down at the tip by a thumb and let go, pushing on a small wooden box. Tines is a preset for two of them. It was measured against recordings of a kalimba from Tanzania. A tine rings at about 6.5 and 18 times its note, not 4 and 10, which is the glassy clink at the start of each pluck; those die in a few tenths of a second and leave the note. Low tines ring for six seconds and high ones for half a second. The box gives little below about 340 Hz, so the lowest tines clink more than they sing, as the recorded ones do. Thumb runs from the soft pad, which lets go slowly and sounds round, to a nail at 15, where the recorded plucks sit. The soft end is a guess.</p>
     <p>Claves are two thick hardwood sticks, one struck by the other. Sticks is a preset for two pairs. Both sticks ring: the struck one at the note and the striker a little below it, dying sooner in the closed hand. A stick this thick does not ring like a thin bar; its next partial sits at about 2.4 times the note, as on the recorded pairs, and the whole sound is over in less than a tenth of a second, so the drift is heard as rhythm alone. A real pair has one pitch; here the channel follows the loop, as if you had a stick cut for every note. Stick sets how hard the two woods meet. The wood, the hand and the striker are chosen; the partial and the ring are fitted to recordings.</p>
     <p>Woodblock is a block of maple with a slot sawn into its side, which leaves a tongue of wood over the slot; a beater strikes the tongue. Blocks is a preset for two players on a row of them. The tongue is worked out as a thin plate, far stiffer along the grain than across it, held along its back edge. A blow at the middle of its length sounds the note and a partial at 2.2 times it, as on the recorded block. A blow toward an end also sets the tongue twisting, at 1.3 times the note. Strike at chooses the place; Node is where that second partial does not move, so it stays silent. Every partial dies in about the same number of turns, so the note is over in a twentieth of a second at the recorded pitch and a lower block rings longer. A real block has one pitch; here each note has a block of its own, larger for lower notes, like a row of temple blocks. Beater runs from soft rubber to a hard stick; the recorded loud hits sit at about 10. The tongue's proportions and its ring are fitted to recordings of one block, the wood is maple from a handbook, and the beater and the block's size are chosen.</p>
+    <p>The long loop is a second machine: two more tape decks, with the tape running from one to the other. The first deck records whatever the channels send it (the Loop knob on each channel). The tape takes a while to reach the second deck, which plays it back, and Comes back sets how much of that is sent round to the first deck again. So a note returns, and returns again, while new ones land on top: a slow round that builds itself. Length is how far apart the decks stand, counted in notes of the loop on the desk, so the returns fall in time. Each pass through the tape is worked out, not imitated. It dulls the highs by wavelength, by the two textbook rules for a playback head (its gap, and the sliver of air between it and the tape), so slower tape dulls an octave sooner; it rolls off the lows; it saturates, which is what keeps a full loop from growing without end; and it adds a little hiss, which builds up as the loop goes round. One pass at 7½ inches a second is 3 dB down at 20 kHz, as a good machine of the time was. Hold stops recording and keeps what is on the tape going round, wearing as it goes. Wipe clears the tape. Time Lag and Rounds are presets that use it. The tape's speed does not waver; that is not modelled.</p>
     <p>Breathe lets the pulse slow as the voices come together and pick up as they part, by as much as you dial in. It changes the tempo only, never the pitch, and the countdown to unison allows for it.</p>
     <p>Draw spectrogram plays the patch through from unison without making a sound and plots what it hears: time across, pitch up, each voice in its own ink, wrapped into rows like a page. Close-up draws the first minute and a half at twice the detail. Long view runs until the voices meet again, up to a little over three minutes. The picture is a way to show the piece to someone who cannot listen to it.</p>
     <p>Phase Desk grows out of Phase, a two-voice piece by c03 after Steve Reich's phasing music. The Classic preset is that piece, with the same notes, tempo and sound.</p>
