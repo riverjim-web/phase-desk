@@ -204,7 +204,7 @@ with sync_playwright() as p:
     page.locator("label:has(#preset-blocks)").scroll_into_view_if_needed()
     page.locator("label:has(#preset-blocks)").tap()
     page.wait_for_timeout(900)
-    expect(txt("#lg-tone") == "Beater" and txt("#toneOut") == "firm 10" and page.locator("#inst-woodblock").is_checked() and page.locator("#spot-center").is_visible() and page.locator("#spot-center").is_checked(), "Blocks loads two woodblocks: beater " + txt("#toneOut") + ", struck at the middle")
+    expect(txt("#lg-tone") == "Beater" and txt("#toneOut") == "hard 12" and page.locator("#inst-woodblock").is_checked() and page.locator("#spot-center").is_visible() and page.locator("#spot-center").is_checked(), "Blocks loads two woodblocks: beater " + txt("#toneOut") + ", struck at the middle")
     page.locator("label:has(#preset-alloy)").scroll_into_view_if_needed()
     page.locator("label:has(#preset-alloy)").tap()
     page.wait_for_timeout(900)

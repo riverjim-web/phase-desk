@@ -219,7 +219,7 @@ Level: the plain blow peaks at 0.4. Tone is labelled Beater. Strike at chooses w
 length the blow lands: Center, Off center (0.4), Node (0.233, where the 2.22 partial does not
 move) and Edge (0.04); across the tongue it always lands 0.8 of the way out (`at`). The channel
 follows the loop's notes, as the claves do. Blocks is the preset: two players on a row of
-blocks from F5 up.
+blocks from C6 up, one striking at the middle and one off it.
 
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
@@ -466,7 +466,14 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   Library, "Woodblock", CC0; downloaded 2026-12-09 with the claves; in
   `../phase-desk-recordings/vcsl/woodblock`). The same partials recur in all ten, so they look
   like one block hit in three ways. They are a dry hit under a reverb (next entry), so
-  everything was read from the whole-hit spectrum. Nobody has heard the model yet.
+  everything was read from the whole-hit spectrum. The owner heard it the same day, on the
+  Blocks preset as first composed (F5 up, beater 10, both players at the middle, more room):
+  "like a faucet dripping but pleasant. Sonically reminiscent of the punctuated plop of a
+  droplet landing." Meant warmly, and fair: at that beater a middle blow puts about 93 % of its
+  energy into one pure tone that dies in a twentieth to a tenth of a second, which is what a
+  drop landing is. The preset was revoiced for it (C6 up, beater 12, one player off the middle,
+  drier, fewer rests). Nobody has heard the revoicing yet. Note that the recorded soft hits are
+  purer still than the model: a real block struck softly is nearly one tone too.
   Before measuring I wrote down five guesses (the owner's notes hold them). The one I did not
   know to make was that the recordings had a reverb on them.
   What the recordings showed (`calibration/woodblock.py`, `vcsl_woodblock.json`):
@@ -480,8 +487,13 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
     somewhere else (its note is 9 dB under a partial at 4 kHz): there it is nearly as strong as
     the note and rings 32 ms.
   - More peaks that recur and that the model has no partial for: near 1.55, 1.7, 2.05, 2.5 and
-    2.95 times the note, and a broad one near 4.8 times (6.5 to 6.9 kHz) in about half the hits.
-    Other parts of the block, I suppose: a second tongue, the body, the air in the slot.
+    2.95 times the note. Other parts of the block, I suppose: a second tongue, the body, the
+    air in the slot.
+  - Above 3.5 kHz the loud hits show a plateau that falls slowly to 10 kHz, with ripples of 1
+    to 2 dB and no clear peak. (A correction: I first wrote that there was "a broad peak near
+    4.8 times the note", having taken ripples for peaks. Smoothed over 60 or 150 Hz there is
+    none.) By band, beside the whole hit: 3.6 to 5 kHz -19 dB, 5 to 8 kHz -21 dB, 8 to 12 kHz
+    -29 dB in the median of the four loud hits.
   What was fitted (`calibration/woodblock_fit.py`, which uses `tests/block_ref.py` as the model):
   - `wide` 0.2424 puts the second partial of a middle blow at 2.223.
   - `Q` 28: the note shows 24.7 and the second partial 31.2, so one number serves both (their
@@ -502,10 +514,10 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   2. Below the note (400 to 900 Hz) the model's knock is about 10 dB stronger than the
      recordings', and from 5 to 8 kHz it is 13 dB weaker. The knock is the sum over partials of
      what the blow's force moves at once, and that sum depends on how many partials are kept.
-  3. The partials above 4 times the note are a thin plate's (6.2 to 6.7 times). The recorded
-     block's broad peak near 4.8 times is about where a tongue this thick would have them, by a
-     rough estimate of what shearing across the grain does (a tongue 0.23 as thick as it is
-     wide is not thin). Not built.
+  3. The partials above 4 times the note are a thin plate's (6.2 to 6.7 times), though a tongue
+     0.23 as thick as it is wide is not thin. A thick-plate version was tried as a sketch
+     (`calibration/woodblock_thick_sketch.py`) and matched the recordings no better: see
+     "Ideas discussed, not built".
   4. The blow's speed is fixed, so the recorded change of 25 dB in brightness from soft to loud
      is only reachable by turning Beater.
   5. The air in the slot is not modelled. I looked for its mark, a note that swells in as under
@@ -601,11 +613,18 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **The twisting partial**: the vibraphone recordings show one more family of partials, 40 to
   55 dB down, sliding from 9.6x the pitch at C#3 to 4.8x at D#5 (a bar twisting, or bending
   sideways). The model's bar only bends up and down.
-- **A thick tongue for the woodblock.** Thin-plate theory puts the tongue's second family of
-  partials at 6.2 to 6.7 times the note; the recordings have a broad peak near 4.8. The
-  standard first correction (the plate's own turning and shearing, worked from the thin plate's
-  shapes) needs third derivatives of the shapes and one more constant, maple's shear stiffness
-  across the grain, which the handbook leaves blank and would have to be fitted.
+- **A thick tongue for the woodblock: tried as a sketch on 2026-12-11, not built.**
+  `calibration/woodblock_thick_sketch.py` lets the plate shear through its thickness and counts
+  its turning (Mindlin; three fields in place of one, so 180 to 252 unknowns in place of 60).
+  With the page's proportion the note falls 8 % and the strong upper partial drops from 6.5 to
+  5.3 times the note, which looked like the cure for the model's shortage between 5 and 8 kHz.
+  But the second partial drops too, from 2.22 to 2.00, and once the proportion is refitted to
+  put it back (`wide` 0.2704) the strong upper partial is at 6.3 times again. Band by band the
+  whole hit then matches the loud recorded hits no better than the thin plate (mean miss 3.5 dB
+  against 4.0; still 10 dB short from 5 to 8 kHz). It would also need maple's shear stiffness
+  across the grain, which the handbook leaves blank (its neighbours: 0.017 to 0.021 of the
+  stiffness along the grain, from memory). Where the recorded hits' energy from 5 to 8 kHz
+  comes from is not known: other parts of the block, or the beater's own click.
 - **The air in a woodblock's slot**, and the other peaks its recordings show. A close, dry
   recording of a block would settle what these ones cannot.
 - **Claves, a proper fit.** The loss law is now fitted; the contact, the striker's grip and
