@@ -61,7 +61,7 @@ at each strike:
   note pulses; each channel has its own shaft, and two at slightly different speeds drift against each other. Alloy is a preset for two of them. **Kalimba** is a steel tine clamped at one end, plucked by
   a thumb over a small wooden box: it clinks at about 6.5 and 18 times its note for a moment, then sings. Fitted to
   recordings of a kalimba from Tanzania. Tines is its preset. **Claves** are two thick hardwood sticks, one struck by the other, both ringing
-  for a fifth of a second: the drift as rhythm alone. Sticks is their preset.
+  for less than a tenth of a second: the drift as rhythm alone. Sticks is their preset.
 
 ## Building and testing
 

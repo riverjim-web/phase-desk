@@ -514,7 +514,7 @@ with session() as page:
     # ---- M8: claves
     import clave_ref as CR
     Cc = m["BARS"]["claves"]
-    CLV = dict(E=20e9, rho=1000, d=0.025, shear=9.8, gammaB=54, eta=117e-9, striker=0.92, grip=2, at=0.42, hit=0.3, kSoft=1e8, kHard=5e9)   # wood, size, striker and contact chosen; shear and the two losses fitted to the VCSL claves
+    CLV = dict(E=20e9, rho=1000, d=0.025, shear=9.8, gammaB=96, eta=455e-9, striker=0.92, grip=2, at=0.42, hit=0.3, kSoft=1e8, kHard=5e9)   # wood, size, striker and contact chosen; shear and the two losses fitted to the VCSL claves
     okc0 = check("M8 claves constants", all(Cc[k] == v for k, v in CLV.items()), "wood, size, striker and contact chosen; shear and losses as fitted")
     JS_CLV = """([f, h, x, sr]) => { const r = window.PhaseDesk.mallet.claveRender('claves', f, h, x, sr, {}); return { out: Array.from(r.out), gain: r.gain, w: Array.from(r.w), wB: Array.from(r.wB), L: r.L, still: r.still, contact: r.contact }; }"""
     fD7 = 440 * 2 ** ((98 - 69) / 12); r = page.evaluate(JS_CLV, [fD7, 0.6, 0.42, 48000]); st = CR.stick(Cc, fD7, 1.0)

@@ -18,7 +18,7 @@ src/mallet.js     the marimba, the vibraphone and the kalimba, modelled; renders
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
-calibration/      the marimba and the vibraphone against recordings: measuring and fitting scripts, the measurements, the solver for the cuts
+calibration/      the instruments against recordings: measuring and fitting scripts, the measurements, the solver for the cuts, `roomlines.py` for recordings made in a ringing room
 tests/            offline audio tests and a touch test (see below)
 ```
 
@@ -193,7 +193,8 @@ of the first and dying `grip` (2) times faster. It arrives at 1.5 m/s; the two m
 Hertz spring at one point of each (`at`, `hit`), and four partials of each stick plus each
 stick's own flight and turn are stepped together by Runge-Kutta at 4 MHz for 4 ms, then both
 ring in closed form. Sound: each partial's acceleration through the page's dipole factor with
-the stick's diameter as the path. Level: the plain blow peaks at 0.4. Tone is labelled Stick
+the stick's diameter as the path. A partial dies at `gammaB/2 + eta·ω²/2` per second (fitted, see
+"Not yet verified": the note rings 71 ms at D7). Level: the plain blow peaks at 0.4. Tone is labelled Stick
 and sets the contact's stiffness. Strike at is hidden. The channel follows the loop's notes, as
 if a stick were cut for every pitch (the owner leaned that way and left it to me); a real pair
 has one. Sticks is the preset, two pairs up at D7.
@@ -322,7 +323,8 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   (University of Iowa Musical Instrument Samples, `Vibraphone.sustain.mf`, four files, 253 MB; the
   owner approved the download; not in the repo). `calibration/vibes.py` measures them and reads
   each tube (`iowa_vibraphone.json`), `vibes_fit.py` fits the constants, `cuts.py` solves the
-  cuts, `vibes_bright.py` finds the mallet. Nobody has listened to the fitted version yet.
+  cuts, `vibes_bright.py` finds the mallet. The owner called the fitted version "damn near
+  perfect".
   What the recordings showed, and what was fitted:
   - Ring. A bar left alone rings 12 to 23 s (to -60 dB) up to C5 and 7 to 20 s above, bar by bar,
     with medians of 18, 19, 11 and 12 s for the four octaves. The first build's guess died in 2 s
@@ -383,7 +385,8 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   Still judgement: the bar's width and thickness (one size for every bar), the tube's radius,
   the ear's position, and everything the mallets share with the marimba.
 - **The motor.** Built 2026-12-06 and proven only against the reference (the engine's note equals
-  the reference's to -82 dB or better at three pitches and speeds). Nobody has heard it. The depth
+  the reference's to -82 dB or better at three pitches and speeds). The owner heard it on
+  2026-12-06, asked for a wider speed range, and called the result "near perfect". The depth
   is a guess: `disc` 0.4 gives a pulse of about 9 dB on a quick tube and takes about 4.5 dB off
   the note on average (Alloy's master went from -4.5 to 0 to make up for it). The first try, 0.7,
   pulsed 20 dB deep. `IIRFilterNode` is needed; without it the motor is silently off. Not tried
@@ -392,8 +395,9 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   day: 27 single notes of a kalimba from Tanzania, 102 Hz to 2.3 kHz (Versilian Community Sample
   Library, CC0, github.com/sgossner/VCSL; the owner approved the search and download; 46.5 MB
   with a second set, "Kalimba, Kenya", that was downloaded and not used; not in the repo).
-  `calibration/kalimba.py` measures them (`vcsl_kalimba.json`), `kalimba_fit.py` fits. Nobody
-  has heard either version. The page's closed form agrees with `tests/tine_ref.py`, which steps
+  `calibration/kalimba.py` measures them (`vcsl_kalimba.json`), `kalimba_fit.py` fits. The owner
+  liked the fitted version on first listen and, after comparing it with recordings and videos
+  of players on 2026-12-10, had "no notes". The page's closed form agrees with `tests/tine_ref.py`, which steps
   each mode through time, to -175 dB. What the recordings showed, and what was fitted:
   - The files are named an octave below what sounds, and the instrument is not in equal
     temperament (notes sit up to 60 cents off their names). The page plays equal temperament.
@@ -414,15 +418,43 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   box's air and sound hole, how a tine is really held (between a bridge and a bar). Still a
   guess or a choice: the soft end of Thumb, the strip's size, where and how far the thumb bends.
 - **Claves.** Built 2026-12-09 from 12 recorded hits of three pairs (Versilian Community Sample
-  Library, CC0; the owner approved the download; 4.3 MB with 10 woodblock hits not yet used; not
-  in the repo). `calibration/claves.py` and `vcsl_claves.json` hold a rough reading only: the
-  hits die so fast that their peaks are broad, and my peak finder split them. What I read off by
-  eye and built to: the note at 2.0 to 2.4 kHz; the next partial at about 2.4 times it and
-  nearly as loud; the note ringing about 0.17 s and the partial 0.07 s. `shear` 9.8 puts the
-  partial at 2.37 at D7; the two loss numbers were solved by hand from those two ring times. Not
-  fitted at all: how loud the partial is beside the note, the striker's pitch and grip, the
-  contact. The page agrees with `tests/clave_ref.py` (another integrator) to -142 dB. Nobody has
-  heard it. The cupped hand under the struck stick, a small resonator, is not modelled.
+  Library, CC0; the owner approved the download; in `../phase-desk-recordings/vcsl/claves`). The
+  owner heard the first build that day ("Beautiful in their sparsity").
+  **Corrected 2026-12-11.** The first build read ring times from the recordings' envelopes (note
+  0.17 s, partial 0.07 s). That was wrong: the recordings ring with their rooms, not with the
+  sticks (see "Recordings made in rooms" below). Read from peak widths
+  (`calibration/claves_room.py`, `vcsl_claves_lines.json`):
+  - old set (one pair, six hits, reverb added): note 2341 Hz rings 60 ms; partial at 2.41 times
+    rings 15 ms and holds 8 dB *more* energy than the note;
+  - pair 1 (three hits, real room): note 1997 Hz rings 101 ms (its striker sounds at 1849 Hz,
+    0.926 of it); partial at 2.26 times rings 30 ms, 7 dB below the note;
+  - pair 2 (three hits, real room): note 2347 Hz rings 66 ms; partial at 2.42 times rings 30 ms,
+    11 dB below.
+  Each ring time is good to a factor of about 1.5. `gammaB` 96 and `eta` 455e-9 are the least
+  squares fit to those six medians (missed by a factor of 1.2 in the median): at D7 the note
+  rings 71 ms and the partial 21 ms. `shear` 9.8 still stands (partial at 2.37 at D7). At the
+  preset's Stick the model's partial holds 8 dB less energy than the note, inside the recorded
+  spread, without having been fitted to it. Not fitted: the striker's pitch (taken from pair 1)
+  and grip, the contact, where the blow lands. The page agrees with `tests/clave_ref.py`
+  (another integrator) to -142 dB. The owner agreed to the correction on 2026-12-11, with the
+  Room send as the way to have the longer ring back. Nobody has heard the corrected version yet.
+  `calibration/claves.py` and `vcsl_claves.json` are the first, wrong reading, kept for the
+  record. The cupped hand under the struck stick, a small resonator, is not modelled.
+- **Recordings made in rooms (found 2026-12-11).** The Versilian claves and woodblock recordings
+  were made at a distance in rooms that ring longer than the instruments. In the old files
+  (`claves_*.wav`, `wood_click*.wav`) the two channels are one signal for the first 5 ms and
+  then a much louder, different sound arrives: a dry hit with a reverb laid over it, ringing
+  0.47 s in every band from 400 Hz to 12 kHz. The newer `Claves*_Mid.wav` are a real room that
+  rings about 0.7 s. After the first few milliseconds an envelope shows the room.
+  `calibration/roomlines.py` reads a partial's ring from the width of its peak in the
+  whole-hit spectrum instead: a room multiplies a spectrum by something ragged but flat on
+  average, so the peak's shape survives. It fits the shape under which the ragged values are
+  most likely (Whittle's likelihood), without smoothing first. Tested on made-up sources through
+  made-up rooms (random early reflections and a 0.47 s tail, two microphones): a known ring
+  comes back within a factor of about 1.5 in a single room and within 10 % in the median, and
+  a tone heard through a second resonator is told from a plain one. The Iowa and kalimba
+  recordings were close and dry enough that their envelopes could be trusted (their rings are
+  seconds long); they were not rechecked, and the recordings are gone.
 - **Coupling, asked about on 2026-12-04** (on a guitar model most of the life came from coupling
   between parts). Here the bar and its tube are coupled both ways: the tube shortens the bar's
   ring. Not modelled: a mallet landing on a bar that is still moving (notes add up as recordings,
@@ -486,7 +518,9 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **The twisting partial**: the vibraphone recordings show one more family of partials, 40 to
   55 dB down, sliding from 9.6x the pitch at C#3 to 4.8x at D#5 (a bar twisting, or bending
   sideways). The model's bar only bends up and down.
-- Then **claves or woodblock**: a plain bar (the solver already does one) with a short ring.
+- **Claves, a proper fit.** The loss law is now fitted; the contact, the striker's grip and
+  where the blow lands are still chosen. The three recorded pairs differ from each other more
+  than the model differs from any of them.
 - **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
 - Resume automatically after a host suspension.
 - Share a patch through the URL, or remember the last patch in `localStorage`.

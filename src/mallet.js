@@ -63,13 +63,16 @@ const BARS = {
     pull: 0.0015, at: 0.96, // the thumb bends the tine down this far, m, at this share of its length, and lets go (chosen)
     tauSoft: 2e-3, tauHard: 2e-5, // how long the letting go takes, s: the soft pad of a thumb (guessed) down to a nail (fitted: the recorded plucks let go at once, as far as the fit can tell)
   },
-  // Claves: two thick hardwood sticks, one struck by the other, and both ring. Built 2026-12-09 from 12 recorded hits (Versilian Community Sample
-  // Library, CC0; calibration/claves.py). A stick is a plain round bar, free at both ends, thick enough that thin-bar theory is wrong.
+  // Claves: two thick hardwood sticks, one struck by the other, and both ring. Built 2026-12-09 from 12 recorded hits of three pairs (Versilian
+  // Community Sample Library, CC0). A stick is a plain round bar, free at both ends, thick enough that thin-bar theory is wrong.
+  // The recordings were made in rooms that ring longer than the sticks do (one set has a reverb laid over it), so ring times cannot be read from their
+  // envelopes. The first build did read them so and rang nearly three times too long. Since 2026-12-11 they are read from the width of each peak,
+  // which a room does not change (calibration/roomlines.py, claves_room.py).
   claves: {
     name: 'Claves', kind: 'pair',
     E: 20e9, rho: 1000, d: 0.025, // a dense hardwood (chosen, in the range of rosewood and its kin); 25 mm across (chosen). Length follows from the pitch: 20 cm at 2.3 kHz, as real ones are
     shear: 9.8, // how much easier the wood shears than it stretches (E over the shear stiffness): fitted, it puts the second partial at 2.4 times the note at 2.3 kHz, where the recorded sticks have it (a thin bar: 2.76)
-    gammaB: 54, eta: 117e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (fitted by hand to the recordings: the note rings 0.17 s, the partial above it 0.07 s; most of the loss is the hand)
+    gammaB: 96, eta: 455e-9, // a partial dies at gammaB/2 + eta·ω²/2 per second (fitted to the note and the partial above it of three recorded pairs: at 2.3 kHz the note rings 0.07 s and the partial 0.02 s; the six medians are met within a factor of 1.2. Most of the loss is the hand)
     striker: 0.92, grip: 2, // the striking stick: its pitch beside the struck one's (one recorded pair sits there) and how much faster it dies in a closed hand (chosen)
     at: 0.42, hit: 0.3, // where the blow lands on the struck stick and which point of the striker lands, as shares of each length (chosen: a little off both middles, so both sound their second partial)
     kSoft: 1e8, kHard: 5e9, // how stiff the wood-on-wood contact is, N/m^1.5, along the Tone knob (chosen)
