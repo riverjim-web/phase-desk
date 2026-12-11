@@ -474,7 +474,8 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   energy into one pure tone that dies in a twentieth to a tenth of a second, which is what a
   drop landing is. The preset was revoiced for it (C6 up, beater 12, one player off the middle,
   drier, fewer rests). Of the revoicing the owner said: "definitely 'clickier' now is the best
-  way I could put it." Note that the recorded soft hits are
+  way I could put it", and then: "clickier is definitely closer to wood I think, the drip
+  quality is mostly or totally gone." Note that the recorded soft hits are
   purer still than the model: a real block struck softly is nearly one tone too.
   Before measuring I wrote down five guesses (the owner's notes hold them). The one I did not
   know to make was that the recordings had a reverb on them.
@@ -635,6 +636,10 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **Claves, a proper fit.** The loss law is now fitted; the contact, the striker's grip and
   where the blow lands are still chosen. The three recorded pairs differ from each other more
   than the model differs from any of them.
+- **Build-up:** a voice fills in its pattern a note at a time, swapping rests for beats, until
+  it locks against the others (the process of Reich's Music for Pieces of Wood, which is not
+  phasing; no figure of his to be used). Floated on 2026-12-11; the owner called it worth
+  remembering.
 - **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
 - Resume automatically after a host suspension.
 - Share a patch through the URL, or remember the last patch in `localStorage`.
