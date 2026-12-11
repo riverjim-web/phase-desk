@@ -459,7 +459,8 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   spread, without having been fitted to it. Not fitted: the striker's pitch (taken from pair 1)
   and grip, the contact, where the blow lands. The page agrees with `tests/clave_ref.py`
   (another integrator) to -142 dB. The owner agreed to the correction on 2026-12-11, with the
-  Room send as the way to have the longer ring back. Nobody has heard the corrected version yet.
+  Room send as the way to have the longer ring back. Of the corrected version he said, the same
+  day: "the Claves are working well to my ear."
   `calibration/claves.py` and `vcsl_claves.json` are the first, wrong reading, kept for the
   record. The cupped hand under the struck stick, a small resonator, is not modelled.
 - **The woodblock.** Built 2026-12-11 from ten recorded hits (Versilian Community Sample
@@ -472,7 +473,8 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   droplet landing." Meant warmly, and fair: at that beater a middle blow puts about 93 % of its
   energy into one pure tone that dies in a twentieth to a tenth of a second, which is what a
   drop landing is. The preset was revoiced for it (C6 up, beater 12, one player off the middle,
-  drier, fewer rests). Nobody has heard the revoicing yet. Note that the recorded soft hits are
+  drier, fewer rests). Of the revoicing the owner said: "definitely 'clickier' now is the best
+  way I could put it." Note that the recorded soft hits are
   purer still than the model: a real block struck softly is nearly one tone too.
   Before measuring I wrote down five guesses (the owner's notes hold them). The one I did not
   know to make was that the recordings had a reverb on them.
@@ -594,6 +596,9 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   the recordings already downloaded. He agreed that it follows the loop's notes like the claves.
   The same day he agreed to the claves' corrected ring times, with the Room send as the way to
   have a longer ring.
+- Commit messages end with the Co-Authored-By line only. When remote control is on, the app
+  suggests adding a link to the session; the owner agreed on 2026-12-11 to leave it out of this
+  public repo.
 - The credit line to "Phase, a two-voice piece by c03" stays.
 - Look: a 1970s control room. Tape deck on a brushed plate, painted console between wood cheeks,
   VU needles, handwritten console tape, knobs with colored caps, ivory keys.
