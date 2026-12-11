@@ -49,6 +49,13 @@ What is checked, and the pass lines (fixed before running):
              independently, 0.01 cent). A blow equals `clave_ref.py`, which steps the same two sticks with a
              different integrator and integrates the ring where the page writes it in closed form (residual below
              -60 dB), and not a thin bar's. Through the engine the first note equals the reference.
+ M9 woodblock A tongue of maple over a slot: a thin plate, stiffer along the grain than across, held along one long
+             edge. Its partials are found by Rayleigh-Ritz (1 : 1.32 : 2.22 ...; against `block_ref.py`, which
+             builds and solves the same problem with numpy and scipy, 0.01 cent; against a far larger set of
+             shapes, 5 cents; and not a plate as stiff across as along). A middle blow leaves the twisting
+             partials silent and a blow at Node leaves the second partial silent. A blow equals the reference,
+             which steps the whole note with another integrator (residual below -60 dB), and not a beater a
+             tenth heavier. Through the engine the first note equals the reference.
  The constants the model cites are compared with the published values, so they cannot drift unnoticed.
  Each part includes a wrong input that has to fail.
 """
@@ -538,6 +545,44 @@ with session() as page:
     y = y * (0.4 / np.max(np.abs(y))); seg = x[n0:n0 + len(y) - int(0.006 * SR)].astype(np.float64); res = resid_db(seg, y[:len(seg)])
     okc3 = check("M8 first note through the engine", res <= -60, f"residual {res:.1f} dB over {len(seg) / SR:.2f} s, peak {np.max(np.abs(seg)):.3f}")
     out["M8"] = {"blows": rows9, "worst_residual_db": worst9, "no_shear_db": badc, "engine_residual_db": res, "pass": okc0 and okc1 and okc1b and all(q["pass"] for q in rows9) and okc2 and okc3}
+
+    # ---- M9: woodblock
+    import block_ref as BR
+    Cb = m["BARS"]["woodblock"]
+    BLK = dict(E=13.9e9, rho=705, eR=0.132, gLR=0.111, nu=0.424, wide=0.2424, thick=0.23, Q=28, at=0.8, beater=0.02, kSoft=5e6, kHard=5e8)   # maple cited (USDA Wood Handbook); wide and Q fitted to the VCSL woodblock; thick, at, beater and contact chosen
+    okb0 = check("M9 woodblock constants", all(Cb[k] == v for k, v in BLK.items()), "maple as cited; proportion and ring as fitted; size, beater and contact chosen")
+    JS_BLK = """([f, h, x, sr]) => { const M = window.PhaseDesk.mallet, r = M.blockRender('woodblock', f, h, x, sr, {}), S = M.blockShape('woodblock'); return { out: Array.from(r.out), gain: r.gain, w: Array.from(r.w), al: Array.from(r.al), ph: Array.from(r.ph), L: r.L, b: r.b, h: r.h, M: r.M, still: r.still, contact: r.contact, lam: Array.from(S.lam), node: S.node }; }"""
+    fF6 = 440 * 2 ** ((89 - 69) / 12); r = page.evaluate(JS_BLK, [fF6, 0.6, 0.5, 48000]); nb = len(r["lam"])
+    lam_same, shape_b = BR.modes(Cb); lam_big, _ = BR.modes(Cb, 18, 10, 24); Bb = BR.block(Cb, fF6, lam_same[0])
+    e_same = max(abs(cents(math.sqrt(a), math.sqrt(b))) for a, b in zip(r["lam"], lam_same[:nb])); e_big = max(abs(cents(math.sqrt(a / r["lam"][0]), math.sqrt(b / lam_big[0]))) for a, b in zip(r["lam"], lam_big[:nb]))
+    ratb = [math.sqrt(v / r["lam"][0]) for v in r["lam"]]
+    okb1 = check("M9 a tongue of maple", nb == BR.MODES and e_same <= 0.01 and e_big <= 5 and abs(r["L"] / Bb["L"] - 1) < 1e-9 and abs(r["M"] / Bb["M"] - 1) < 1e-9,
+                 f"F6: {r['L'] * 100:.1f} x {r['b'] * 100:.1f} cm, {r['h'] * 1000:.1f} mm thick, {r['M'] * 1000:.0f} g; partials 1 : {ratb[1]:.3f} : {ratb[2]:.3f} : {ratb[3]:.2f}; against the reference {e_same:.1e} cents, against 180 shapes {e_big:.2f} cents")
+    okb1a = check("M9 the fitted proportion", abs(ratb[2] - 2.223) <= 0.005, f"second partial of a middle blow at {ratb[2]:.4f} times the note (measured 2.223)")
+    lam_iso, _ = BR.modes(dict(Cb, eR=1.0, gLR=1 / (2 * (1 + Cb["nu"])))); iso = math.sqrt(lam_iso[2] / lam_iso[0])
+    okb1b = check("M9 rejects wood without grain", abs(cents(ratb[2], iso)) > 1, f"a plate as stiff across as along would ring at {iso:.2f}, {abs(cents(ratb[2], iso)):.0f} cents away")
+    xs_n = np.linspace(0.05, 0.45, 4001); vn = shape_b(2, xs_n, np.full_like(xs_n, Cb["at"])); i0 = int(np.flatnonzero(vn[:-1] * vn[1:] < 0)[0]); node_ref = xs_n[i0] + (xs_n[i0 + 1] - xs_n[i0]) * vn[i0] / (vn[i0] - vn[i0 + 1])
+    rn = page.evaluate(JS_BLK, [fF6, 0.6, r["node"], 48000])
+    okb1c = check("M9 middle and node", abs(r["ph"][1]) <= 1e-9 and abs(r["ph"][3]) <= 1e-9 and abs(rn["ph"][2]) <= 1e-6 and abs(r["node"] - node_ref) <= 1e-6 and abs(r["ph"][2]) > 1,
+                  f"a middle blow moves the twisting partials by {max(abs(r['ph'][1]), abs(r['ph'][3])):.1e}; a blow at {r['node']:.4f} of the length moves the second partial by {abs(rn['ph'][2]):.1e} (at the middle {abs(r['ph'][2]):.2f})")
+    rows10, worst10 = [], -999.0
+    for midi, hard, xk in ((89, 0.6, 0.5), (77, 0.2, 0.4), (96, 1.0, 0.04)):
+        f1 = 440 * 2 ** ((midi - 69) / 12); r = page.evaluate(JS_BLK, [f1, hard, xk, 48000])
+        y, _ = BR.note(Cb, m["AIR"], Cb["beater"], m["MALLET"]["v0"], f1, hard, xk, 48000, len(r["out"]) / 48000)
+        res = resid_db(np.array(r["out"]), y); okq = res <= -60 and r["still"] == 0
+        worst10 = max(worst10, res); rows10.append({"midi": midi, "hard": hard, "at": xk, "residual_db": res, "pass": bool(okq)})
+        check(f"M9 midi {midi} beater {hard:.1f} at {xk:.2f}", okq, f"residual {res:7.1f} dB over {len(y) / 48000:.3f} s; the beater touches for {r['contact'] * 1000:.2f} ms")
+        if midi == 89:
+            yb, _ = BR.note(Cb, m["AIR"], 1.1 * Cb["beater"], m["MALLET"]["v0"], f1, hard, xk, 48000, len(r["out"]) / 48000); badb = resid_db(np.array(r["out"]), yb)
+    okb2 = check("M9 rejects a heavier beater", badb > -60, f"residual {badb:.1f} dB")
+    pb = patch(root=89, v0={"inst": "woodblock", "spot": "center", "decay": 3.0}, v1={"on": False})
+    info = run(page, "render", {"name": "ml", "patch": pb, "dur": 4, "sr": SR, "taps": "voices", "log": True})
+    x = load("ml_0"); ev = [e for e in info["log"] if e[0] == 0 and e[4] >= 0]; n0 = int(round(ev[0][1] * SR))
+    rr = page.evaluate(JS_BLK, [fF6, 0.6, 0.5, SR]); y, _ = BR.note(Cb, m["AIR"], Cb["beater"], m["MALLET"]["v0"], fF6, 0.6, 0.5, SR, len(rr["out"]) / SR)
+    y = y * (0.4 / np.max(np.abs(y))); seg = x[n0:n0 + len(y) - int(0.006 * SR)].astype(np.float64); res = resid_db(seg, y[:len(seg)])
+    okb3 = check("M9 first note through the engine", res <= -60, f"residual {res:.1f} dB over {len(seg) / SR:.3f} s, peak {np.max(np.abs(seg)):.3f}")
+    out["M9"] = {"blows": rows10, "worst_residual_db": worst10, "ratios": ratb, "same_basis_cents": e_same, "large_basis_cents": e_big, "heavier_beater_db": badb, "engine_residual_db": res,
+                 "pass": okb0 and okb1 and okb1a and okb1b and okb1c and all(q["pass"] for q in rows10) and okb2 and okb3}
 
 print("MALLET TEST:", "PASS" if allok else "FAIL")
 save("result_mallet", {"pass": allok, "parts": out})

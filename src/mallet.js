@@ -77,6 +77,21 @@ const BARS = {
     at: 0.42, hit: 0.3, // where the blow lands on the struck stick and which point of the striker lands, as shares of each length (chosen: a little off both middles, so both sound their second partial)
     kSoft: 1e8, kHard: 5e9, // how stiff the wood-on-wood contact is, N/m^1.5, along the Tone knob (chosen)
   },
+  // A woodblock: a block of maple with a slot sawn into one side, leaving a tongue of wood over it; a beater strikes the tongue. Built 2026-12-11
+  // from ten recorded hits of one block (Versilian Community Sample Library, CC0; calibration/woodblock.py, woodblock_fit.py). The tongue is a thin
+  // plate with the grain along its length, held along its back edge and free at the front and both ends.
+  woodblock: {
+    name: 'Woodblock', kind: 'block',
+    // sugar maple (cited: USDA Wood Handbook, FPL-GTR-282, ch. 5): stiffness along the grain (bending value 12.6 GPa, raised a tenth as the handbook advises), density at 12 % moisture,
+    // and beside the stiffness along the grain: stiffness across it (radial), shear stiffness in the plane of the tongue, and how much it narrows when stretched along the grain
+    E: 13.9e9, rho: 705, eR: 0.132, gLR: 0.111, nu: 0.424,
+    wide: 0.2424, // how far the tongue sticks out beside its length (fitted: it puts the second partial a middle blow sounds at 2.22 times the note, where the recorded block has it; an ordinary block's 4.3 cm by 18 cm is 0.24)
+    thick: 0.23, // its thickness beside how far it sticks out (chosen: 1 cm thick at F6, where the recorded block sounds; this sets the block's size, not its partials)
+    Q: 28, // every partial dies in the same number of turns: at omega / (2 Q) per second (fitted: the recorded note rings 39 ms and its second partial 22 ms, which are Q 25 and 31; 28 is their geometric mean)
+    at: 0.8, // how far out from the root the beater lands, as a share of the way to the front edge (chosen)
+    beater: 0.02, // kg (chosen: about what the business end of a stick or a small rubber mallet weighs)
+    kSoft: 5e6, kHard: 5e8, // how stiff the beater's contact is, N/m^1.5, along the Tone knob: soft rubber to a hard stick (chosen; the hard end is about the cited xylophone mallet's)
+  },
 };
 // The hard end is the cited xylophone mallet, 12 g and K = 4.2e8 N/m^1.5. The soft end is chosen: a 30 g yarn head that
 // stays on a bar for about 4 ms. The force goes as the squeeze to a power: 1.5 for the hard ball (Hertz, as cited), rising in a straight line to pSoft for the
@@ -484,6 +499,163 @@ function claveRender(id, f1, hard, x, sr, opt) {
   return { out, tubeOut: null, gain: 0.4 / peak, peak, as: A.al[0], L: A.L, w: A.w, wB: B.w, al: A.al, contact, still: force(y) };
 }
 
+/* a woodblock: a tongue of wood over a slot */
+// The tongue's partials come from its bending energy as a plate that is far stiffer along the grain than across it (Rayleigh-Ritz: the shape is a sum of
+// Legendre polynomials along the length times polynomials across that have no height and no slope at the root). With lengths counted in widths, r the
+// width over the length, e the stiffness along over across, nu the narrowing and g the twisting stiffness beside the bending stiffness across:
+//   K = e·r⁴·A2⊗B0 + A0⊗B2 + nu·r²·(A20⊗B02 + A02⊗B20) + 4·g·r²·A1⊗B1,  M = A0⊗B0,  ω² = λ·D/(ρ·h·b⁴)
+// where A and B are the integrals of products of the shapes' 0th, 1st and 2nd derivatives along and across. A blow at the middle of the length sounds
+// partials at 1, 2.22 and 6.2 to 6.7 times the note; a blow toward an end also sounds the tongue twisting, at 1.32 and 3.87 times.
+const BLOCK_NX = 10, BLOCK_NY = 6, BLOCK_NQ = 16, BLOCK_MODES = 9, BLOCK_GX = 24, BLOCK_GY = 8;
+const blockShapes = {};
+// Legendre polynomials of u in 0..1 and their first two slopes: out[d][i]; with root, each is times u² (no height and no slope at u = 0)
+function blockPoly(n, u, root) {
+  const z = 2 * u - 1, P = [1, z], P1 = [0, 1], P2 = [0, 0], out = [[], [], []];
+  for (let k = 2; k < n; k++) { P.push(((2 * k - 1) * z * P[k - 1] - (k - 1) * P[k - 2]) / k); P1.push(P1[k - 2] + (2 * k - 1) * P[k - 1]); P2.push(P2[k - 2] + (2 * k - 1) * P1[k - 1]); }
+  for (let i = 0; i < n; i++) {
+    const p = P[i], d1 = 2 * P1[i], d2 = 4 * P2[i];
+    if (root) { out[0].push(u * u * p); out[1].push(2 * u * p + u * u * d1); out[2].push(2 * p + 4 * u * d1 + u * u * d2); } else { out[0].push(p); out[1].push(d1); out[2].push(d2); }
+  }
+  return out;
+}
+function blockShape(id) {
+  if (blockShapes[id]) return blockShapes[id];
+  const C = BARS[id], nx = BLOCK_NX, ny = BLOCK_NY, nq = BLOCK_NQ, N = nx * ny;
+  // Gauss's points and weights on 0..1: the roots of the Legendre polynomial of degree nq, by Newton's steps
+  const gu = [], gw = [];
+  for (let i = 0; i < nq; i++) {
+    let z = Math.cos((Math.PI * (i + 0.75)) / (nq + 0.5)), dp = 1;
+    for (let it = 0; it < 60; it++) {
+      let p0 = 1, p1 = z;
+      for (let k = 2; k <= nq; k++) { const p2 = ((2 * k - 1) * z * p1 - (k - 1) * p0) / k; p0 = p1; p1 = p2; }
+      dp = (nq * (z * p1 - p0)) / (z * z - 1);
+      if (it === 59) break;
+      z -= p1 / dp;
+    }
+    gu.push((z + 1) / 2); gw.push(1 / ((1 - z * z) * dp * dp));
+  }
+  const inner = (n, root) => {
+    const v = gu.map((u) => blockPoly(n, u, root)), I = (a, b) => { const m = new Float64Array(n * n); for (let q = 0; q < nq; q++) for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) m[i * n + k] += gw[q] * v[q][a][i] * v[q][b][k]; return m; };
+    return [I(0, 0), I(1, 1), I(2, 2), I(2, 0)];
+  };
+  const [A0, A1, A2, A20] = inner(nx, false), [B0, B1, B2, B20] = inner(ny, true);
+  const r = C.wide, r2 = r * r, e = 1 / C.eR, g = (C.gLR / C.eR) * (1 - C.nu * C.nu * C.eR);
+  const K = new Float64Array(N * N), M = new Float64Array(N * N);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nx; k++) for (let l = 0; l < ny; l++) {
+    const a = i * nx + k, at = k * nx + i, b = j * ny + l, bt = l * ny + j, row = (i * ny + j) * N + k * ny + l;
+    K[row] = e * r2 * r2 * A2[a] * B0[b] + A0[a] * B2[b] + C.nu * r2 * (A20[a] * B20[bt] + A20[at] * B20[b]) + 4 * g * r2 * A1[a] * B1[b];
+    M[row] = A0[a] * B0[b];
+  }
+  // M = G·Gᵀ (Cholesky), then the plain symmetric problem G⁻¹·K·G⁻ᵀ by Jacobi's rotations
+  const G = new Float64Array(N * N);
+  for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) {
+    let s = M[i * N + j];
+    for (let k = 0; k < j; k++) s -= G[i * N + k] * G[j * N + k];
+    G[i * N + j] = i === j ? Math.sqrt(s) : s / G[j * N + j];
+  }
+  const H = new Float64Array(N * N), V = new Float64Array(N * N), col = new Float64Array(N);
+  for (let c = 0; c < N; c++) {   // H = G⁻¹·K, a column at a time
+    for (let i = 0; i < N; i++) { let s = K[i * N + c]; for (let k = 0; k < i; k++) s -= G[i * N + k] * col[k]; col[i] = s / G[i * N + i]; }
+    for (let i = 0; i < N; i++) H[i * N + c] = col[i];
+  }
+  for (let rr = 0; rr < N; rr++) {   // H = H·G⁻ᵀ, a row at a time
+    for (let i = 0; i < N; i++) { let s = H[rr * N + i]; for (let k = 0; k < i; k++) s -= G[i * N + k] * col[k]; col[i] = s / G[i * N + i]; }
+    for (let i = 0; i < N; i++) H[rr * N + i] = col[i];
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < i; j++) H[i * N + j] = H[j * N + i] = 0.5 * (H[i * N + j] + H[j * N + i]);
+  jacobi(H, V, N);
+  const order = []; for (let k = 0; k < N; k++) order.push(k);
+  order.sort((x, y) => H[x * N + x] - H[y * N + y]);
+  const lam = [], coef = [];
+  for (let k = 0; k < BLOCK_MODES; k++) {
+    const c = order[k], v = new Float64Array(N);
+    lam.push(H[c * N + c]);
+    for (let i = N - 1; i >= 0; i--) { let s = V[i * N + c]; for (let q = i + 1; q < N; q++) s -= G[q * N + i] * v[q]; v[i] = s / G[i * N + i]; }   // back through Gᵀ
+    coef.push(v);
+  }
+  const S = { lam, coef, grid: [], node: 0.23 };
+  // each shape on the grid of small sources it is heard as, and where along the strike line the second sounding partial stands still
+  const gx = [], gy = [];
+  for (let i = 0; i < BLOCK_GX; i++) gx.push(blockPoly(nx, (i + 0.5) / BLOCK_GX, false)[0]);
+  for (let j = 0; j < BLOCK_GY; j++) gy.push(blockPoly(ny, (j + 0.5) / BLOCK_GY, true)[0]);
+  for (let k = 0; k < BLOCK_MODES; k++) {
+    const v = new Float64Array(BLOCK_GX * BLOCK_GY);
+    for (let a = 0; a < BLOCK_GX; a++) for (let b = 0; b < BLOCK_GY; b++) { let s = 0; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) s += coef[k][i * ny + j] * gx[a][i] * gy[b][j]; v[b * BLOCK_GX + a] = s; }
+    S.grid.push(v);
+  }
+  blockShapes[id] = S;
+  let lo = 0.05, hi = 0.45;
+  if (blockAt(id, 2, lo, C.at) * blockAt(id, 2, hi, C.at) < 0) { for (let it = 0; it < 60; it++) { const m = (lo + hi) / 2; if (blockAt(id, 2, lo, C.at) * blockAt(id, 2, m, C.at) <= 0) hi = m; else lo = m; } S.node = (lo + hi) / 2; }
+  return S;
+}
+// the height of partial k at x along the length and y out from the root (both 0..1); the mean of its square over the tongue is 1
+function blockAt(id, k, x, y) {
+  const S = blockShape(id), X = blockPoly(BLOCK_NX, x, false)[0], Y = blockPoly(BLOCK_NY, y, true)[0], c = S.coef[k];
+  let s = 0;
+  for (let i = 0; i < BLOCK_NX; i++) for (let j = 0; j < BLOCK_NY; j++) s += c[i * BLOCK_NY + j] * X[i] * Y[j];
+  return s;
+}
+// the tongue that sounds f1: how far it sticks out, its thickness, length and mass. Every block has the same proportions, so a lower one is larger all round.
+function blockOf(C, S, f1) {
+  const cy = Math.sqrt((C.E * C.eR) / (12 * C.rho * (1 - C.nu * C.nu * C.eR))), b = (Math.sqrt(S.lam[0]) * C.thick * cy) / (2 * Math.PI * f1), h = C.thick * b, L = b / C.wide;
+  return { b, h, L, M: C.rho * h * L * b };
+}
+const blockSpot = (id, spot) => { const x = SPOTS[spot] == null ? SPOTS.center : SPOTS[spot]; return x < 0 ? blockShape(id).node : x; };
+// One blow. The beater, a mass on a Hertz spring, arrives at v and meets the tongue at one point; the tongue's partials and the beater are stepped together
+// through the contact (Runge-Kutta, far above the audio rate), then every partial rings freely. The sound is the tongue's surface as a grid of small
+// sources set in a wall, each heard later the further it is from the ear.
+function blockRender(id, f1, hard, x, sr, opt) {
+  opt = opt || {};
+  const C = BARS[id], S = blockShape(id), n = BLOCK_MODES, B = blockOf(C, S, f1), m = C.beater, v0 = opt.v || MALLET.v0;
+  const K = Math.exp(Math.log(C.kSoft) + clamp(hard, 0, 1) * (Math.log(C.kHard) - Math.log(C.kSoft)));
+  const w = new Float64Array(n), al = new Float64Array(n), ph = new Float64Array(n), D = new Float64Array(n), r0 = Math.hypot(AIR.along, AIR.up);
+  for (let i = 0; i < n; i++) {
+    w[i] = 2 * Math.PI * f1 * Math.sqrt(S.lam[i] / S.lam[0]); al[i] = w[i] / (2 * C.Q); ph[i] = blockAt(id, i, x, C.at);
+    if (w[i] / (2 * Math.PI) >= 0.45 * sr) continue;
+    const k = w[i] / AIR.c, g = S.grid[i];
+    let re = 0, im = 0;
+    for (let b = 0; b < BLOCK_GY; b++) for (let a = 0; a < BLOCK_GX; a++) {
+      const dx = ((a + 0.5) / BLOCK_GX - 0.5) * B.L - AIR.along, dy = ((b + 0.5) / BLOCK_GY - 0.5) * B.b, r = Math.sqrt(dx * dx + dy * dy + AIR.up * AIR.up), v = g[b * BLOCK_GX + a];
+      re += (v * Math.cos(k * r)) / r; im -= (v * Math.sin(k * r)) / r;
+    }
+    // as for a bar: its phase at the ear is rounded to with or against the partial's own motion, so that flipping a shape's sign changes nothing
+    D[i] = ((re * Math.cos(k * r0) - im * Math.sin(k * r0) < 0 ? -1 : 1) * Math.hypot(re, im)) / (BLOCK_GX * BLOCK_GY);
+  }
+  // state: each partial's place and speed, then the beater's
+  const N = 2 * n + 2, y = new Float64Array(N); y[2 * n + 1] = v0;
+  const force = (s) => { let d = s[2 * n]; for (let i = 0; i < n; i++) d -= ph[i] * s[i]; return d > 0 ? K * Math.pow(d, 1.5) : 0; };
+  const rhs = (s, o) => {
+    const F = force(s);
+    for (let i = 0; i < n; i++) { o[i] = s[n + i]; o[n + i] = (ph[i] * F) / B.M - 2 * al[i] * s[n + i] - w[i] * w[i] * s[i]; }
+    o[2 * n] = s[2 * n + 1]; o[2 * n + 1] = -F / m;
+    return F;
+  };
+  const acc = (s, F) => { let a = 0; for (let i = 0; i < n; i++) a += D[i] * ((ph[i] * F) / B.M - 2 * al[i] * s[n + i] - w[i] * w[i] * s[i]); return a; };
+  const os = Math.ceil(4e6 / sr), dt = 1 / (sr * os), nc = Math.round(0.004 * sr), Tc = nc / sr;   // long enough for the softest beater to leave the largest block
+  const ring = Math.min(BAR_MAXLEN, Math.log(2000) / al[0]), ntot = opt.len || Math.ceil((ring + Tc) * sr), out = new Float64Array(ntot);
+  const k1 = new Float64Array(N), k2 = new Float64Array(N), k3 = new Float64Array(N), k4 = new Float64Array(N), tmp = new Float64Array(N);
+  let contact = 0;
+  for (let j = 0; j < nc && j < ntot; j++) {
+    out[j] = acc(y, force(y));
+    for (let q = 0; q < os; q++) {
+      if (rhs(y, k1) > 0) contact += dt;
+      for (let i = 0; i < N; i++) tmp[i] = y[i] + 0.5 * dt * k1[i]; rhs(tmp, k2);
+      for (let i = 0; i < N; i++) tmp[i] = y[i] + 0.5 * dt * k2[i]; rhs(tmp, k3);
+      for (let i = 0; i < N; i++) tmp[i] = y[i] + dt * k3[i]; rhs(tmp, k4);
+      for (let i = 0; i < N; i++) y[i] += (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (!D[i]) continue;
+    const a = al[i], wd = Math.sqrt(w[i] * w[i] - a * a), a0 = -2 * a * y[n + i] - w[i] * w[i] * y[i], j0 = -2 * a * a0 - w[i] * w[i] * y[n + i], sv = (j0 + a * a0) / wd;
+    for (let j = nc; j < ntot; j++) { const tt = (j - nc) / sr; out[j] += D[i] * Math.exp(-a * tt) * (a0 * Math.cos(wd * tt) + sv * Math.sin(wd * tt)); }
+  }
+  // level: like the claves, a block's hit is all peak, so the plain blow is set to peak at 0.4
+  let peak = 0;
+  for (let j = 0; j < ntot; j++) { const v = Math.abs(out[j]); if (v > peak) peak = v; }
+  return { out, tubeOut: null, gain: 0.4 / peak, peak, as: al[0], L: B.L, b: B.b, h: B.h, M: B.M, w, al, D, ph, contact, still: force(y), vOut: y[2 * n + 1] };
+}
+
 /* the tape library: every strike that has been asked for, at the level it will be played */
 const barTape = new Map();
 function barNote(id, midi, ti, spot, sr, hand, lean) {
@@ -493,8 +665,8 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
   if (rec && (rec.data || lean)) { barTape.delete(key); barTape.set(key, rec); return rec; }
   const f1 = 440 * Math.pow(2, (midi - 69) / 12);
   const tine = isTine(id);
-  const pair = barKind(id) === 'pair';
-  let x = tine || pair ? BARS[id].at : spotOf(id, spot, f1), v = tine ? 1 : MALLET.v0, gain = 0;
+  const pair = barKind(id) === 'pair', block = barKind(id) === 'block';
+  let x = tine || pair ? BARS[id].at : block ? blockSpot(id, spot) : spotOf(id, spot, f1), v = tine ? 1 : MALLET.v0, gain = 0;
   if (hand && tine) {
     // a varied pluck: a little deeper or shallower, a little further from the tip
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
@@ -504,7 +676,7 @@ function barNote(id, midi, ti, spot, sr, hand, lean) {
     const base = barTape.get(stem + 0) || barNote(id, midi, ti, spot, sr, 0), h = HAND[hand];
     x = Math.min(0.98, Math.max(0.02, x + h[1] / base.L)); v *= h[0]; gain = base.gain;
   }
-  const split = !!BARS[id].disc, r = (tine ? tineRender : pair ? claveRender : barRender)(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
+  const split = !!BARS[id].disc, r = (tine ? tineRender : pair ? claveRender : block ? blockRender : barRender)(id, f1, ti / TONE_MAX, x, sr, { v, split }), n = r.out.length, data = new Float32Array(n), tube = split ? new Float32Array(n) : null;
   if (!hand) gain = r.gain;
   const fade = Math.min(n, Math.round(0.005 * sr));
   for (let k = 0; k < n; k++) { const e = gain * (k >= n - fade ? 0.5 * (1 - Math.cos((Math.PI * (n - k)) / fade)) : 1); data[k] = r.out[k] * e; if (tube) tube[k] = r.tubeOut[k] * e; }
@@ -535,5 +707,5 @@ function barTubeRate(id, midi) {
 const hasMotor = (o) => !!(o && BARS[o.inst] && BARS[o.inst].disc && o.motor > 0);
 const isBar = (o) => !!(o && o.inst && BARS[o.inst]);
 // solving a bar's shape takes a few tens of milliseconds, so it is done when a patch first asks for the instrument, not on the first note
-function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o) && !barKind(o.inst)) barShape(o.inst); }
+function warmBars(P) { for (const o of P.voices.concat([P.result])) if (isBar(o)) { if (!barKind(o.inst)) barShape(o.inst); else if (barKind(o.inst) === 'block') blockShape(o.inst); } }
 

@@ -213,7 +213,7 @@ async function chartDraw(cv, plan, audio, info, step) {
   g.fillStyle = CHART_INK; g.font = typed(12);
   const fy = G.H / z - C.foot + 22, hz = (f) => (f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz');
   g.fillText('Read like a page: each row is ' + V.rowSec + ' s, left to right, then the next row down. The ticks under a row are seconds.', C.ml, fy);
-  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + (info.tines ? '. A plucked tine also rings near 6 and near 17 times its pitch, briefly.' : info.bars ? '. A struck bar also rings near 4 and near 10 times its pitch, lower on the high bars.' : '. The marks high in a row are the strike of each note.'), C.ml, fy + 18);
+  g.fillText('Up is higher pitch, on a log scale from ' + hz(plan.fLo) + ' to ' + hz(plan.fHi) + (info.tines ? '. A plucked tine also rings near 6 and near 17 times its pitch, briefly.' : info.kinds && info.kinds.length && info.kinds.every((k) => k === 'block') ? '. A struck block also rings near 2.2 times its pitch, briefly.' : info.kinds && info.kinds.length && info.kinds.every((k) => k === 'pair' || k === 'block') ? '. A struck stick also rings near 2.4 times its pitch, briefly.' : info.bars ? '. A struck bar also rings near 4 and near 10 times its pitch, lower on the high bars.' : '. The marks high in a row are the strike of each note.'), C.ml, fy + 18);
   g.fillText('Each ink is one channel, taken after its fader. Where voices sound together their inks mix and darken.', C.ml, fy + 36);
 }
 

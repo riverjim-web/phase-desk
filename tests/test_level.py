@@ -9,7 +9,7 @@ from common import session, run, load, db, save
 DUR = 120
 SR = 44100
 LIMIT = 10 ** (-1 / 20)
-names = {"classic": "Classic", "tide": "Slow Tide", "stair": "Stair Trio", "engine": "Engine Room", "machines": "Two Machines", "rosewood": "Rosewood", "alloy": "Alloy", "tines": "Tines", "sticks": "Sticks"}
+names = {"classic": "Classic", "tide": "Slow Tide", "stair": "Stair Trio", "engine": "Engine Room", "machines": "Two Machines", "rosewood": "Rosewood", "alloy": "Alloy", "tines": "Tines", "sticks": "Sticks", "blocks": "Blocks"}
 out = {}
 allok = True
 with session() as page:

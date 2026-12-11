@@ -166,6 +166,18 @@ const PRESETS = {
     result: RES({ mute: true, level: -10, oct: 1, inst: 'claves', tone: 0.8, decay: 0.4, send: 0.3 }),
     master: { level: -1.5, roomSize: 1.4, roomDamp: 0.5 },
   },
+  // a row of woodblocks, one cut for each note of the scale, and two players: dry wood, the drift as rhythm with a little tune left in it
+  blocks: {
+    tempo: 144, root: 77, scale: 'minPent', pattern: [0, 3, null, 1, 4, null, 2, 0, null, 5, 2, null], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.5, level: 0, inst: 'woodblock', tone: 10 / 15, spot: 'center', decay: 0.6, send: 0.22 }),
+      V({ on: true, drift: 24, pan: 0.5, level: 0, inst: 'woodblock', tone: 10 / 15, spot: 'center', decay: 0.6, send: 0.22 }),
+      V({ drift: 36, oct: -1, pan: 0, level: -3, inst: 'woodblock', tone: 0.4, spot: 'off', decay: 0.6, send: 0.22 }),
+      V({ drift: 16, oct: -2, pan: 0.1, level: -4, inst: 'marimba', tone: 0.6, spot: 'off', decay: 1, send: 0.25 }),
+    ],
+    result: RES({ mute: true, level: -10, oct: 1, inst: 'woodblock', tone: 1, spot: 'node', decay: 0.4, send: 0.3 }),
+    master: { level: -1.5, roomSize: 1.4, roomDamp: 0.5 },
+  },
   alloy: {
     tempo: 132, root: 53, scale: 'sus', pattern: [0, 4, 2, 5, 3, 7, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
     voices: [
@@ -692,6 +704,6 @@ function createEngine(ctx, dest, opt) {
 }
 
 window.PhaseDesk = { createEngine, closeness, breathTo, BREATH_MAX, BREATH_W, BREATH_TC, PRESETS, SCALES, STRIKES, MAX_OSC, TONE_MAX, clone, mutate, assign, period, advance, degToMidi, speedOf, noteLen,
-  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE, barKind, claveRender, stickOf, STICK } };
+  mallet: { BARS, MALLET, AIR, SPOTS, BAR_GRID, BAR_MODES, HAND, barShape, barRender, barNote, barTubeRate, handOf, malletOf, spotOf, isBar, hasMotor, isTine, tineRender, TINE, barKind, claveRender, stickOf, STICK, blockRender, blockShape, blockAt, blockOf, blockSpot, BLOCK_MODES } };
 if (!document.getElementById('ring')) return;
 

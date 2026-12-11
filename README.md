@@ -33,6 +33,11 @@ at each strike:
 
 ![Alloy, close-up: two modelled vibraphones sliding apart](charts/alloy-close.png)
 
+Blocks, two players on a row of modelled woodblocks. Each hit is over in a twentieth of a second, so the page shows the drift as
+spacing alone:
+
+![Blocks, close-up: two modelled woodblocks sliding apart](charts/blocks-close.png)
+
 ## Playing it
 
 - **The reel is the score.** Each cream mark on the tape is one step, and its distance from the hub
@@ -61,7 +66,10 @@ at each strike:
   note pulses; each channel has its own shaft, and two at slightly different speeds drift against each other. Alloy is a preset for two of them. **Kalimba** is a steel tine clamped at one end, plucked by
   a thumb over a small wooden box: it clinks at about 6.5 and 18 times its note for a moment, then sings. Fitted to
   recordings of a kalimba from Tanzania. Tines is its preset. **Claves** are two thick hardwood sticks, one struck by the other, both ringing
-  for less than a tenth of a second: the drift as rhythm alone. Sticks is their preset.
+  for less than a tenth of a second: the drift as rhythm alone. Sticks is their preset. **Woodblock** is a tongue of maple over
+  a sawn slot, struck by a beater: the tongue is solved as a thin plate, stiffer along the grain than across, and its proportions and ring
+  are fitted to recordings of one block. A blow at the middle sounds the note and a partial at 2.2 times it; a blow toward an end
+  sets the tongue twisting as well. Each note has a block of its own, larger for lower notes. Blocks is its preset.
 
 ## Building and testing
 

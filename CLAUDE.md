@@ -14,12 +14,12 @@ in headless Chrome. Read "Not yet verified" before trusting anything about how i
 index.html        built page, one self-contained file; this is what Pages serves
 build.py          concatenates src/ into index.html
 src/head.html     doctype, CSS, body markup, opening <script>
-src/mallet.js     the marimba, the vibraphone and the kalimba, modelled; renders each strike once and keeps it
+src/mallet.js     the marimba, vibraphone, kalimba, claves and woodblock, modelled; renders each strike once and keeps it
 src/engine.js     model (patch, presets, scales) and the audio engine; no DOM
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
 calibration/      the instruments against recordings: measuring and fitting scripts, the measurements, the solver for the cuts, `roomlines.py` for recordings made in a ringing room
-tests/            offline audio tests and a touch test (see below)
+tests/            offline audio tests and a touch test (see below); `draw_chart.py` draws a preset's spectrogram to a file
 ```
 
 Edit `src/`, then run `python3 build.py`. Never edit `index.html` by hand.
@@ -29,7 +29,7 @@ Edit `src/`, then run `python3 build.py`. Never edit `index.html` by hand.
 **One patch.** Everything the instrument is lives in one JSON object: `tempo`, `root`, `scale`,
 `pattern` (scale degrees, `null` for a rest), `mode` (`gradual` or `step`), `holdRounds`,
 `varispeed` (semitones), `tape` (bool), `breathe` (0 to 0.5), `voices[4]`, `result`, `master`. A voice and the
-result each carry `inst` (`tone`, `marimba` or `vibraphone`), `spot` (where a mallet lands) and `motor` (a vibraphone's pulses a second). `mutate(P, path, val)`
+result each carry `inst` (`tone`, `marimba`, `vibraphone`, `kalimba`, `claves` or `woodblock`), `spot` (where a mallet lands) and `motor` (a vibraphone's pulses a second). `mutate(P, path, val)`
 changes the patch only. `engine.set(path, val, when)` is `mutate` plus the audio side effects.
 The interface calls `setParam(path, val)`, which uses the engine once audio exists.
 
@@ -199,6 +199,28 @@ and sets the contact's stiffness. Strike at is hidden. The channel follows the l
 if a stick were cut for every pitch (the owner leaned that way and left it to me); a real pair
 has one. Sticks is the preset, two pairs up at D7.
 
+**Woodblock.** `inst: 'woodblock'` is a fifth entry in `BARS`, marked `kind: 'block'`; its
+strike is made by `blockRender()`. Built 2026-12-11. A block of maple with a slot sawn into one
+side leaves a tongue of wood over the slot, and a beater strikes the tongue. The tongue is a
+thin plate with the grain along its length, held along its back edge and free on the other
+three. `blockShape()` finds its partials once, by Rayleigh-Ritz: the shape is a sum of Legendre
+polynomials along the length (10) times polynomials across (6) that have no height and no slope
+at the root; the integrals are done by Gauss's rule; the 60 by 60 problem is solved by Cholesky
+and the page's Jacobi rotations (13 ms). Nine partials are kept: 1, 1.32, 2.22, 3.87, 6.23,
+6.50, 6.68, 7.93 and 9.79 times the note. Those at 1.32 and 3.87 (and 6.68) are the tongue
+twisting, and a blow at the middle of the length leaves them silent. Every block has the same
+proportions (`wide`, `thick`), so the partials' ratios are the same at every pitch and a lower
+block is larger all round (17.9 by 4.3 cm and 1 cm thick at F6; four times that at F4). The
+beater is a 20 g mass on a Hertz spring; tongue and beater are stepped together by Runge-Kutta
+at 4 MHz for 4 ms, then each partial rings in closed form, dying at `ω / (2Q)`. The sound is
+the tongue's top as a grid of 24 by 8 small sources set in a wall, each heard later the further
+it is from the ear (the bars' ear: 25 cm along, 60 cm up), with the phase rounded as for a bar.
+Level: the plain blow peaks at 0.4. Tone is labelled Beater. Strike at chooses where along the
+length the blow lands: Center, Off center (0.4), Node (0.233, where the 2.22 partial does not
+move) and Edge (0.04); across the tongue it always lands 0.8 of the way out (`at`). The channel
+follows the loop's notes, as the claves do. Blocks is the preset: two players on a row of
+blocks from F5 up.
+
 **Strips.** `input -> fader -> pan -> mix`, and `fader -> send -> room`. Gains are smoothed with
 `setTargetAtTime`, 20 ms. The room is one convolver with a generated impulse response; rebuilds are
 rate-limited to one per 0.35 s and crossfaded over 0.15 s.
@@ -253,7 +275,7 @@ buffers to a local server, and analyzes them in Python. Results land in `tests/o
 | `test_timing.py` | Onsets read from the audio match a schedule computed in exact fractions, 5 min each: gradual, step-and-hold, a mid-run loop-length change, varispeed; unison lands where predicted | every onset within 1 ms |
 | `test_breathe.py` | Breathe: onsets against a warp rebuilt independently in Python, gradual and step-and-hold; the pulse at unison and far from it; the forecast; turning it on and off mid-run; a wrong reference is rejected | every onset within 1 ms |
 | `test_chart.py` | Chart recorder: gated sines read back at the right band, level and column on both analysis paths, with an aliasing tone kept out; the chart's render equals the harness render; pixels taken from the exact schedule are blank, dark or the right voice's ink; each part rejects a wrong input | tone within half a band and 0.6 dB; residual below -100 dB; all pixel checks |
-| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; with the motor on, a note through the engine against the reference's bar and tube put together through the two gates; the kalimba's partials against the textbook roots and against the same strip on a grid, its pluck against `tine_ref.py`, alone and through the engine; the claves' thick sticks against the formula and a blow against `clave_ref.py`, alone and through the engine; wrong inputs are rejected | partials within 1 cent; residual below -60 dB; decays within 2 %; onsets within 1 ms |
+| `test_mallet.py` | Marimba: the page's bar solver against the textbook free bar and against scipy; the cut tunes 1 : 4 : 10 and every bar's own cut puts its partials on the lines measured from the recordings; a strike equals `mallet_ref.py`, an independent Python version of the same equations; energy is conserved with losses off; through the engine, onsets, partials, each partial's decay, the damper, varispeed and Tape, all read from the audio; each of the five varied strokes equals the reference at its speed and place, alone and through the engine, and the order never repeats a stroke; the vibraphone's strikes, its bars' partials on its own measured lines, the ring of its fundamental and of partials on the loss law's floor and plateau, and its pedal, against the reference with its constants; the reference's flat tube against two coupled rings stepped through time; with the motor on, a note through the engine against the reference's bar and tube put together through the two gates; the kalimba's partials against the textbook roots and against the same strip on a grid, its pluck against `tine_ref.py`, alone and through the engine; the claves' thick sticks against the formula and a blow against `clave_ref.py`, alone and through the engine; the woodblock's tongue against `block_ref.py` (the same problem built with numpy and scipy) and against 180 shapes in place of 60, the silent partials of a middle blow and of a blow at Node, a blow against the reference, alone and through the engine; wrong inputs are rejected | partials within 1 cent (the woodblock's nine against 180 shapes: 5 cents); residual below -60 dB; decays within 2 %; onsets within 1 ms |
 | `test_pitch.py` | Tape detune and varispeed pitch, from zero crossings of single notes; a sounding note bends | within 1 cent |
 | `test_level.py` | Each preset through the full output chain from unison | sample peak below -1 dBFS |
 | `test_clicks.py` | Every continuous control swept and jumped end to end, on Slow Tide, Engine Room and Rosewood, and the Motor on Alloy; every switch, the Sound switch included; the cap under overload, for oscillators and for marimba notes. Measure is the output peak above 10 kHz | within 6 dB of the same patch held still, or below -60 dBFS |
@@ -440,6 +462,63 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   Room send as the way to have the longer ring back. Nobody has heard the corrected version yet.
   `calibration/claves.py` and `vcsl_claves.json` are the first, wrong reading, kept for the
   record. The cupped hand under the struck stick, a small resonator, is not modelled.
+- **The woodblock.** Built 2026-12-11 from ten recorded hits (Versilian Community Sample
+  Library, "Woodblock", CC0; downloaded 2026-12-09 with the claves; in
+  `../phase-desk-recordings/vcsl/woodblock`). The same partials recur in all ten, so they look
+  like one block hit in three ways. They are a dry hit under a reverb (next entry), so
+  everything was read from the whole-hit spectrum. Nobody has heard the model yet.
+  Before measuring I wrote down five guesses (the owner's notes hold them). The one I did not
+  know to make was that the recordings had a reverb on them.
+  What the recordings showed (`calibration/woodblock.py`, `vcsl_woodblock.json`):
+  - The note: 1393 Hz in the median (1337 to 1419 over the hits). It rings 46 ms read in a wide
+    band and 33 ms in a narrow one; taken as 39 ms, good to a factor of about 1.5.
+  - A second partial at 2.223 times the note (2.20 to 2.33 in the six hits where it stands
+    clear), ringing 22 ms. Beside the note it holds -6 to -14 dB of energy in the four loud hits
+    and -16 to -37 dB in the soft ones: brightness rises steeply with loudness, pitch does not
+    move (0.5 %).
+  - A partial at 1.40 times stands clear in one hit only, `wood_click2`, which is plainly hit
+    somewhere else (its note is 9 dB under a partial at 4 kHz): there it is nearly as strong as
+    the note and rings 32 ms.
+  - More peaks that recur and that the model has no partial for: near 1.55, 1.7, 2.05, 2.5 and
+    2.95 times the note, and a broad one near 4.8 times (6.5 to 6.9 kHz) in about half the hits.
+    Other parts of the block, I suppose: a second tongue, the body, the air in the slot.
+  What was fitted (`calibration/woodblock_fit.py`, which uses `tests/block_ref.py` as the model):
+  - `wide` 0.2424 puts the second partial of a middle blow at 2.223.
+  - `Q` 28: the note shows 24.7 and the second partial 31.2, so one number serves both (their
+    geometric mean, 27.7). The first plan was the bars' law (a constant plus frequency squared);
+    it fits the two as well but would make every block ring 45 ms whatever its size. With Q a
+    block an octave lower rings twice as long. Only one block was measured, so how the ring
+    goes with pitch is my choice, not a finding.
+  - The beater: place 10 of 15 on the knob is where a hit shares out its energy by band most
+    like the four loud hits (mean miss 4.0 dB over the six bands from 1.9 kHz).
+  What came out by itself: with handbook maple and an ordinary block's proportions (chosen
+  before anything was solved) the plate's partials fell at 1 : 1.32 : 2.20, so `wide` moved only
+  from 0.24 to 0.2424; the twisting partial at 1.32 times against the recorded 1.40, silent
+  from a middle blow and loud from one toward an end, as in the one recording hit elsewhere;
+  a tongue of 55 g at F6; a beater that stays on the tongue 0.75 ms at the fitted place.
+  Where the model still differs from the recordings:
+  1. At the fitted beater the second partial holds 15 dB less energy than the note; the loud
+     hits' median is 11 dB.
+  2. Below the note (400 to 900 Hz) the model's knock is about 10 dB stronger than the
+     recordings', and from 5 to 8 kHz it is 13 dB weaker. The knock is the sum over partials of
+     what the blow's force moves at once, and that sum depends on how many partials are kept.
+  3. The partials above 4 times the note are a thin plate's (6.2 to 6.7 times). The recorded
+     block's broad peak near 4.8 times is about where a tongue this thick would have them, by a
+     rough estimate of what shearing across the grain does (a tongue 0.23 as thick as it is
+     wide is not thin). Not built.
+  4. The blow's speed is fixed, so the recorded change of 25 dB in brightness from soft to loud
+     is only reachable by turning Beater.
+  5. The air in the slot is not modelled. I looked for its mark, a note that swells in as under
+     a marimba bar; fits of two coupled resonators were preferred in some hits, but the second
+     resonator landed somewhere different in each, so I dropped it.
+  Cited: maple's stiffness ratios and Poisson's ratio (USDA Wood Handbook, FPL-GTR-282, ch. 5:
+  0.132, 0.111, 0.424), confirmed by a web search on 2026-12-11; its bending stiffness
+  (12.6 GPa) from a secondary table, raised a tenth as the handbook advises; its density from
+  my memory of the handbook's specific gravity (0.63). Chosen: the tongue's thickness, where
+  across it the beater lands, the beater's mass and the two ends of its stiffness, the ear.
+  The page agrees with `tests/block_ref.py` to -132 dB or better. Over every third pitch from
+  C2 to C8, all 16 beaters and all four places (1600 notes) the beater always leaves the tongue
+  before the stepping stops (1.65 ms at most, of 4).
 - **Recordings made in rooms (found 2026-12-11).** The Versilian claves and woodblock recordings
   were made at a distance in rooms that ring longer than the instruments. In the old files
   (`claves_*.wav`, `wood_click*.wav`) the two channels are one signal for the first 5 ms and
@@ -493,12 +572,16 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - On 2026-12-03 the owner asked for a link from the page to the repo so agents that only fetch
   the page can find the notes. The footer and the meta description carry it; the repo address is
   the one place the account name appears. `charts/` holds sample pictures for the README (Classic
-  twice, Rosewood once, Alloy once), made with the page's own key; redraw them if the chart's look changes.
+  twice, Rosewood once, Alloy once, Blocks once), made with the page's own key (`tests/draw_chart.py`); redraw them if the chart's look changes.
 - On 2026-12-04 the owner asked for physically modelled mallet instruments and agreed the order:
   marimba first (done), then vibraphone (built and fitted to recordings the same day; no motor yet), then claves or woodblock. On 2026-12-06, asked which idiophone next, the owner chose the kalimba over claves because it was the one I said I would most enjoy; claves or woodblock are still open. He also agreed that on a mallet
   channel Tone becomes the mallet and Strike becomes where on the bar it lands. Design choice made
   then: a strike is modelled once and kept like a recording, which suits the tape desk and is cheap
   on a phone.
+- On 2026-12-11 the owner offered a day to build whatever I liked; I chose a woodblock, from
+  the recordings already downloaded. He agreed that it follows the loop's notes like the claves.
+  The same day he agreed to the claves' corrected ring times, with the Room send as the way to
+  have a longer ring.
 - The credit line to "Phase, a two-voice piece by c03" stays.
 - Look: a 1970s control room. Tape deck on a brushed plate, painted console between wood cheeks,
   VU needles, handwritten console tape, knobs with colored caps, ivory keys.
@@ -518,6 +601,13 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **The twisting partial**: the vibraphone recordings show one more family of partials, 40 to
   55 dB down, sliding from 9.6x the pitch at C#3 to 4.8x at D#5 (a bar twisting, or bending
   sideways). The model's bar only bends up and down.
+- **A thick tongue for the woodblock.** Thin-plate theory puts the tongue's second family of
+  partials at 6.2 to 6.7 times the note; the recordings have a broad peak near 4.8. The
+  standard first correction (the plate's own turning and shearing, worked from the thin plate's
+  shapes) needs third derivatives of the shapes and one more constant, maple's shear stiffness
+  across the grain, which the handbook leaves blank and would have to be fitted.
+- **The air in a woodblock's slot**, and the other peaks its recordings show. A close, dry
+  recording of a block would settle what these ones cannot.
 - **Claves, a proper fit.** The loss law is now fitted; the contact, the striker's grip and
   where the blow lands are still chosen. The three recorded pairs differ from each other more
   than the model differs from any of them.
