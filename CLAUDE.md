@@ -740,6 +740,46 @@ instrument: the invariants and the tests do not cover them, and nothing in them 
   bars to home, tempo, the walking bass and the kick's drop. All of its sounds were made up by
   hand. It runs without page errors in Chrome and in Playwright's WebKit.
   This is not "the beat desk" listed under ideas, which is about bars tuned to beat in pitch.
+- **The kick in that page is modelled** (2026-12-18; `kickRender()` in `sketches/beat.html`; the
+  same equations in `sketches/kick/kick_ref.py`, which labels every number). The owner asked for
+  physical modelling of the drums, knowing a real kick is not a house record's kick. The drum:
+  two round skins and the air between them taken as one column (a spring when the skins move
+  against each other, a mass when they move together), outside air as a mass on each skin, a
+  felt beater as a mass on a stiffening spring, and the skins' tension rising with their own
+  stretch (the mean of half the slope squared, times E h / (2 (1 - nu))). Twelve round modes a
+  skin and the batter's first one-diameter mode, stepped by Runge-Kutta at the sample rate for
+  a second. Heard at a point 10 cm in front of the resonant skin.
+  Recordings: 96 hits of a jazz kit's kick (Virtuosity Drums, CC0; the owner said yes; in
+  `../phase-desk-recordings/virtuosity_drums/kick`), four loudnesses, three microphones. At the
+  microphone by the drum: the note rests at 83.4 Hz; the loudest hits start at 91 Hz and are
+  home in about 200 ms, the next layer starts 3 to 4 % high, the soft ones not at all and dip
+  to 80 Hz near 20 ms; the note rings 0.87 s when soft and dies faster at first when loud
+  (0.53 s rate); a tone at 146 Hz, 16 dB under the note, rings about 3 s and glides by the same
+  fraction as the note. Further off, other tones that do not move with loudness (109, 133, 153,
+  220, 293 Hz): the rest of the kit ringing along, or the room; not checked.
+  - *Solved:* skin weight 0.630 kg/m2 and tension 2329 N/m put the note at 83.4 and the
+    one-diameter mode at 146.
+  - *Fitted:* the note's ring (one air loss); beater speeds of about 3 and 6 m/s for the two
+    loudest layers, by the glide; the microphone's share of the 146 Hz mode.
+  - *Chosen:* 20 by 14 inches (18 and 22 fit as well); resonant skin 1.3 times tighter; outside
+    air; 14 mil of Mylar for the stretch (E and nu from memory of the data sheet); the beater's
+    100 g, felt and size; the upper partials' loss; the squeezing mode's ring.
+  - *Came out by itself:* the soft hits' dip to 80 Hz (79.5 in the model: the beater riding on
+    the skin; a 250 g beater does not give it); the shape of the loud glide (92.0, 88.9, 87.1,
+    85.6, 84.4 against 91.4, 87.4, 86.8, 85.5, 84.6); the loudness ratio between the layers;
+    modes at 156, 196 and 267 Hz where the far microphones show peaks at 153, 199 and 268.
+    That last is a reading made after seeing the data, not a test.
+  - *Does not match:* loud hits dying faster at first (the model's ring hardly changes); the
+    band from 125 to 250 Hz is about 4 dB strong and that from 250 Hz to 1 kHz up to 8 dB
+    strong in soft hits; to glide as recorded the model's skin moves 14 mm and its tension
+    rises 80 %, which I cannot vouch for; my guess that the squeezing mode would glide less
+    was aimed at the 146 Hz tone, which glides fully, so it was wrong about that tone.
+  - *Checks* (`sketches/kick/kick_check.py`): a second version (full matrices, scipy's DOP853)
+    agrees with the reference to -100 dB; the page agrees with the reference to -116 dB in
+    Chrome and WebKit; inputs 5 % wrong are told apart. These are not in `tests/run_all.py`.
+  - Knobs: Hit (beater speed), Tuning (both tensions), Damping (a loss added to both skins).
+    "Low and damped" (55 Hz, hard) is my guess at what the owner's house music wants; there
+    the pitch falls from about 69 Hz in a tenth of a second. Unheard when written.
 
 ## Recordings
 

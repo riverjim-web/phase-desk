@@ -56,8 +56,24 @@
     <div class="check"><input id="drop" type="checkbox" checked><label for="drop" style="margin:0">Kick drops out for two bars before home</label></div>
   </div>
 
+  <div class="panel">
+    <div class="check" style="margin-top:0"><input id="model" type="checkbox" checked><label for="model" style="margin:0">Kick drum, modelled</label></div>
+    <label for="hit">Hit <span id="hitV"></span></label>
+    <input id="hit" type="range" min="0.5" max="7" step="0.1" value="6">
+    <div class="ends"><span>soft</span><span>hard</span></div>
+    <label for="note">Tuning <span id="noteV"></span></label>
+    <input id="note" type="range" min="45" max="95" step="0.5" value="55">
+    <div class="ends"><span>slack</span><span>tight</span></div>
+    <label for="damp">Damping <span id="dampV"></span></label>
+    <input id="damp" type="range" min="0" max="60" step="1" value="20">
+    <div class="ends"><span>open</span><span>a pillow in it</span></div>
+    <div class="seg"><button id="asrec">As recorded</button><button id="house">Low and damped</button></div>
+    <p id="kickRead" class="note" style="margin-bottom:0"></p>
+  </div>
+
+  <p class="note">The kick is a model of a real drum: two skins 20 inches across, the air between them, and a 100 gram felt beater. A hard hit stretches the skin, which raises the pitch, and the pitch falls back as the skin settles. Nothing in it is a recording. It was fitted to recordings of one jazz kit's kick, which As recorded gives; a slacker, damped drum is my guess at what this music wants. The hats and bass are still made up by hand.</p>
   <p class="note">Lean is how far the hats sit from their usual place at the middle of a round, in sixteenth notes. With Bass walks on, the bass riff starts one sixteenth later at even steps through the round and is back in place at home. A change to Bars to home starts a new round on the next bar.</p>
-  <p class="note">Every sound here was made up by hand in a few minutes. Nothing is measured or modelled.</p>
+  <p class="note">With the modelled kick switched off you hear the first, made-up kick.</p>
 </main>
 <script>
 'use strict';
@@ -106,8 +122,61 @@ function makeBass(sr, semi, steps) {
   return fadeEnd(x, sr, 12);
 }
 
+// ---- the kick drum, modelled (the same equations as sketches/kick/kick_ref.py, which says where each number came from) ----
+const KICK = { a: 0.254, L: 0.3556, sigma: 0.630, Tb: 2329, tau: 1.3, kext: 1.3, G: 3.8e9 * 3.56e-4 / (2 * (1 - 0.38)), N: 12, gam: 2.3, eta: 2e-6,
+  Rdip: 34.14, Rmono: 232.83, mB: 0.10, KB: 2.0e9, pB: 2.5, bB: 0.025, r0: 0.03, d: 0.10, w11: 0.0095, rho: 1.2, c: 343, ref: 190.3 };
+const J0Z = [2.404825557695773, 5.520078110286311, 8.653727912911013, 11.791534439014281, 14.930917708487787, 18.071063967910924, 21.21163662987926, 24.352471530749302, 27.493479132040253, 30.634606468431976, 33.77582021357357, 36.917098353664045];
+const J1Z1 = 3.8317059702075125;
+// Bessel's own integral, (1/pi) times the integral of cos(n t - x sin t) from 0 to pi: the trapezoid rule is exact to rounding here
+function bessel(n, x) { const M = 400; let s = 0; for (let i = 0; i <= M; i++) { const t = Math.PI * i / M; s += (i === 0 || i === M ? 0.5 : 1) * Math.cos(n * t - x * Math.sin(t)); } return s / M; }
+// one hit: o = {v0 beater speed m/s, tune tension factor, damp added loss 1/s, dur seconds}; returns the sound pressure at the microphone
+function kickRender(o, sr) {
+  const P = KICK, N = P.N, a = P.a, A = Math.PI * a * a, sig = P.sigma, RHO = P.rho;
+  const Nn = new Float64Array(N), Vn = new Float64Array(N), k2 = new Float64Array(N), cn = new Float64Array(N), D = new Float64Array(N), gb = new Float64Array(N), gr = new Float64Array(N);
+  let gbD = 0;
+  for (let n = 0; n < N; n++) {
+    const j = J0Z[n], J1j = bessel(1, j), kb = j / a * P.bB, w2 = (j / a) * (j / a) * P.Tb / sig;
+    Nn[n] = A * J1j * J1j; Vn[n] = 2 * A * J1j / j; k2[n] = (j / a) * (j / a); cn[n] = bessel(0, j / a * P.r0) * 2 * bessel(1, kb) / kb;
+    D[n] = sig * Nn[n]; gb[n] = P.gam + o.damp + P.eta * w2; gr[n] = P.gam + o.damp + P.eta * w2 * P.tau; gbD += Vn[n] * Vn[n] / D[n];
+  }
+  const J0j = bessel(0, J1Z1), N11 = A / 2 * J0j * J0j, k211 = (J1Z1 / a) * (J1Z1 / a), kb1 = J1Z1 / a * P.bB, c11 = bessel(1, J1Z1 / a * P.r0) * 2 * bessel(1, kb1) / kb1, g11 = P.gam + o.damp + P.eta * k211 * P.Tb / sig;
+  const ka = RHO * P.c * P.c / (A * P.L), a1 = RHO * P.L / A / 3 + P.kext * RHO * a * a * a / (A * A), a2 = RHO * P.L / A / 6, m11 = 1 + gbD * a1, m12 = gbD * a2, det = m11 * m11 - m12 * m12;
+  const Tb0 = o.tune * P.Tb, Tr0 = o.tune * P.tau * P.Tb, n2 = 2 * N + 2, len = 4 * N + 4, steps = Math.round(o.dur * sr), dt = 1 / sr;
+  const y = new Float64Array(len), yt = new Float64Array(len), d1 = new Float64Array(len), d2 = new Float64Array(len), d3 = new Float64Array(len), d4 = new Float64Array(len), rb = new Float64Array(N), rr = new Float64Array(N);
+  const Abs = new Float64Array(steps), Ars = new Float64Array(steps), A11 = new Float64Array(steps); let oAb = 0, oAr = 0, oA11 = 0;
+  y[len - 1] = o.v0;
+  function f(y, dy) {
+    let Sb = 0, Sr = 0, wB = 0, Ub = 0, Ur = 0, dUb = 0, dUr = 0;
+    for (let n = 0; n < N; n++) { const qb = y[n], qr = y[N + n]; Sb += k2[n] * Nn[n] * qb * qb; Sr += k2[n] * Nn[n] * qr * qr; wB += cn[n] * qb; Ub += Vn[n] * qb; Ur += Vn[n] * qr; dUb += Vn[n] * y[n2 + n]; dUr += Vn[n] * y[n2 + N + n]; }
+    const q1 = y[2 * N], v1 = y[n2 + 2 * N], Tb = Tb0 + P.G * (Sb + k211 * N11 * q1 * q1) / (2 * A), Tr = Tr0 + P.G * Sr / (2 * A);
+    const comp = y[2 * N + 1] - wB - c11 * q1, F = comp > 0 ? P.KB * comp * comp * Math.sqrt(comp) : 0;
+    const pc = ka * (Ur - Ub), pm = P.Rmono * (dUr - dUb), pd = P.Rdip * (dUr + dUb); let sb = 0, sr_ = 0;
+    for (let n = 0; n < N; n++) {
+      rb[n] = -Tb * k2[n] * Nn[n] * y[n] - 2 * gb[n] * D[n] * y[n2 + n] + Vn[n] * (pc + pm - pd) + F * cn[n];
+      rr[n] = -Tr * k2[n] * Nn[n] * y[N + n] - 2 * gr[n] * D[n] * y[n2 + N + n] - Vn[n] * (pc + pm + pd);
+      sb += Vn[n] * rb[n] / D[n]; sr_ += Vn[n] * rr[n] / D[n];
+    }
+    const Ab = (m11 * sb - m12 * sr_) / det, Ar = (m11 * sr_ - m12 * sb) / det; // the air's mass: a two by two solve
+    for (let n = 0; n < N; n++) { dy[n] = y[n2 + n]; dy[N + n] = y[n2 + N + n]; dy[n2 + n] = (rb[n] - Vn[n] * (a1 * Ab + a2 * Ar)) / D[n]; dy[n2 + N + n] = (rr[n] - Vn[n] * (a1 * Ar + a2 * Ab)) / D[n]; }
+    dy[2 * N] = v1; dy[2 * N + 1] = y[len - 1];
+    dy[n2 + 2 * N] = (-Tb * k211 * N11 * q1 - 2 * g11 * sig * N11 * v1 + F * c11) / (sig * N11); dy[len - 1] = -F / P.mB;
+    oAb = Ab; oAr = Ar; oA11 = dy[n2 + 2 * N];
+  }
+  for (let i = 0; i < steps; i++) {
+    f(y, d1); Abs[i] = oAb; Ars[i] = oAr; A11[i] = oA11;
+    for (let k = 0; k < len; k++) yt[k] = y[k] + 0.5 * dt * d1[k]; f(yt, d2);
+    for (let k = 0; k < len; k++) yt[k] = y[k] + 0.5 * dt * d2[k]; f(yt, d3);
+    for (let k = 0; k < len; k++) yt[k] = y[k] + dt * d3[k]; f(yt, d4);
+    for (let k = 0; k < len; k++) y[k] += dt / 6 * (d1[k] + 2 * d2[k] + 2 * d3[k] + d4[k]);
+  }
+  const db = P.d + P.L + a, lag = Math.round((db - P.d) / P.c * sr), out = new Float64Array(steps);
+  for (let i = 0; i < steps; i++) out[i] = RHO / (4 * Math.PI) * (Ars[i] / P.d - (i >= lag ? Abs[i - lag] : 0) / db) + P.w11 * A11[i];
+  return out;
+}
+function makeModelKick(sr, K) { const p = kickRender({ v0: K.hit, tune: (K.note / 83.4) * (K.note / 83.4), damp: K.damp, dur: 1.0 }, sr), x = new Float32Array(p.length); for (let i = 0; i < p.length; i++) x[i] = 0.9 * p[i] / KICK.ref; return fadeEnd(x, sr, 20); }
+
 // ---- the player ----
-const S = { bars: 32, lean: 1, walk: true, drop: true, tempo: 126 };
+const S = { bars: 32, lean: 1, walk: true, drop: true, tempo: 126, model: true, hit: 6, note: 55, damp: 20 };
 let ctx = null, bufs = null, nodes = null, timer = null, playing = false;
 let k = 0, nextT = 0, leanNow = 1, pendingBars = 0;
 const shown = []; // what to draw and when: [time, k, bars, lean]
@@ -115,7 +184,7 @@ function buf(x) { const b = ctx.createBuffer(1, x.length, ctx.sampleRate); b.get
 function setup() {
   const AC = window.AudioContext || window.webkitAudioContext; ctx = new AC();
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* lets an iPhone play with the ringer switch off */ }
-  const sr = ctx.sampleRate; bufs = { kick: buf(makeKick(sr)), c: buf(makeHat(sr, 0.018, 0.09, 7)), o: buf(makeHat(sr, 0.085, 0.30, 11)), bass: {} };
+  const sr = ctx.sampleRate; bufs = { made: buf(makeKick(sr)), kick: buf(makeModelKick(sr, S)), c: buf(makeHat(sr, 0.018, 0.09, 7)), o: buf(makeHat(sr, 0.085, 0.30, 11)), bass: {} };
   for (const r of RIFF) { const id = r[1] + ':' + r[2]; if (!bufs.bass[id]) bufs.bass[id] = buf(makeBass(sr, r[2], r[1])); }
   const out = ctx.createGain(), shape = ctx.createWaveShaper(), curve = new Float32Array(2049);
   for (let i = 0; i < 2049; i++) curve[i] = Math.tanh((i / 1024 - 1) * 0.9) * 0.92;
@@ -132,7 +201,7 @@ function schedule() {
     if (k >= S.bars * 16) k = 0;
     leanNow += Math.max(-0.02, Math.min(0.02, S.lean - leanNow)); // the knob is followed gently
     const step = 60 / S.tempo / 4, p = stepPlan(k, { bars: S.bars, lean: leanNow, walk: S.walk, drop: S.drop });
-    if (p.kick) { hit(bufs.kick, nodes.kick, nextT, 1); nodes.duck.gain.setTargetAtTime(0.2, Math.max(0, nextT - 0.008), 0.003); nodes.duck.gain.setTargetAtTime(1, nextT + 0.012, 0.07); }
+    if (p.kick) { hit(S.model ? bufs.kick : bufs.made, nodes.kick, nextT, 1); nodes.duck.gain.setTargetAtTime(0.2, Math.max(0, nextT - 0.008), 0.003); nodes.duck.gain.setTargetAtTime(1, nextT + 0.012, 0.07); }
     for (const h of p.hats) hit(bufs[h[0]], nodes.hats, nextT + p.lean * step, h[1]);
     for (const b of p.bass) hit(bufs.bass[b[0] + ':' + b[1]], nodes.bass, nextT, 1);
     shown.push([nextT, k, S.bars, p.lean]); k++; nextT += step;
@@ -170,6 +239,13 @@ function draw() {
 
 // ---- controls ----
 const $ = (id) => document.getElementById(id);
+let kickTimer = 0;
+function rekick() { // work the drum out again, a moment after the knob comes to rest
+  const r = $('kickRead'); r.textContent = 'Working out the drum...'; clearTimeout(kickTimer);
+  kickTimer = setTimeout(() => { const t0 = performance.now(); if (ctx) bufs.kick = buf(makeModelKick(ctx.sampleRate, S)); r.textContent = ctx ? 'Worked out in ' + Math.round(performance.now() - t0) + ' ms.' : ''; }, 60);
+}
+function kickLabels() { $('hitV').textContent = S.hit.toFixed(1) + ' m/s'; $('noteV').textContent = S.note.toFixed(1) + ' Hz at rest'; $('dampV').textContent = 'rings about ' + (6.908 / (7.94 + S.damp)).toFixed(2) + ' s'; }
+function kickSet(h, n, d) { S.hit = h; S.note = n; S.damp = d; $('hit').value = h; $('note').value = n; $('damp').value = d; kickLabels(); rekick(); }
 function labels() { const v = S.lean; $('leanV').textContent = Math.abs(v) < 0.001 ? 'none' : Math.abs(v).toFixed(2) + ' of a sixteenth ' + (v > 0 ? 'late' : 'early'); $('tempoV').textContent = S.tempo + ' a minute'; }
 $('play').onclick = () => { if (playing) { stop(); $('play').textContent = 'Play'; $('play').classList.remove('on'); } else { start(); $('play').textContent = 'Stop'; $('play').classList.add('on'); } };
 $('lean').oninput = (e) => { S.lean = +e.target.value; labels(); };
@@ -177,8 +253,12 @@ $('tempo').oninput = (e) => { S.tempo = +e.target.value; labels(); };
 $('walk').onchange = (e) => { S.walk = e.target.checked; };
 $('drop').onchange = (e) => { S.drop = e.target.checked; };
 for (const b of document.querySelectorAll('#bars button')) b.onclick = () => { const n = +b.dataset.n; if (playing) pendingBars = n; else S.bars = n; for (const o of document.querySelectorAll('#bars button')) o.classList.toggle('on', o === b); };
-labels(); requestAnimationFrame(draw);
-window.BeatSketch = { leanAt, stepPlan, HAT, RIFF, S, state: () => ({ playing, k, t: ctx && ctx.currentTime, rate: ctx && ctx.sampleRate, shown: shown.length }), peak: () => { if (!ctx) return 0; if (!nodes.an) { nodes.an = ctx.createAnalyser(); nodes.out.connect(nodes.an); } const d = new Float32Array(2048); nodes.an.getFloatTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); return m; } };
+for (const id of ['hit', 'note', 'damp']) { $(id).oninput = (e) => { S[id] = +e.target.value; kickLabels(); }; $(id).onchange = rekick; }
+$('model').onchange = (e) => { S.model = e.target.checked; };
+$('asrec').onclick = () => kickSet(3, 83.4, 0);
+$('house').onclick = () => kickSet(6, 55, 20);
+labels(); kickLabels(); requestAnimationFrame(draw);
+window.BeatSketch = { leanAt, stepPlan, HAT, RIFF, S, kickRender, bessel, state: () => ({ playing, k, t: ctx && ctx.currentTime, rate: ctx && ctx.sampleRate, shown: shown.length }), peak: () => { if (!ctx) return 0; if (!nodes.an) { nodes.an = ctx.createAnalyser(); nodes.out.connect(nodes.an); } const d = new Float32Array(2048); nodes.an.getFloatTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); return m; } };
 </script>
 </body>
 </html>
