@@ -804,6 +804,10 @@ instrument: the invariants and the tests do not cover them, and nothing in them 
     reference to -116 dB at both microphones. The page now opens on his setting with half
     inside and Drive 4: body within 2 dB of the made-up kick for the first 50 ms and 6 dB
     under it from 50 to 150 ms; peak at 3.7 ms. Unheard when written.
+  - The owner then played with all five knobs: "punchy but still more alive", and his
+    "favorite settings yet": hit 6.5 m/s, 53.5 Hz at rest, ring about 0.29 s (damping 16), half
+    inside, Drive 7. "Maybe more 'bouncy' compared to the non modeled punch." The page opens on
+    that and "Low and damped" gives it.
 
 ## Recordings
 

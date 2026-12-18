@@ -60,19 +60,19 @@
     <div class="check" style="margin-top:0"><input id="solo" type="checkbox"><label for="solo" style="margin:0">Kick alone (hats and bass muted)</label></div>
     <div class="check"><input id="model" type="checkbox" checked><label for="model" style="margin:0">Kick drum, modelled</label></div>
     <label for="hit">Hit <span id="hitV"></span></label>
-    <input id="hit" type="range" min="0.5" max="7" step="0.1" value="7">
+    <input id="hit" type="range" min="0.5" max="7" step="0.1" value="6.5">
     <div class="ends"><span>soft</span><span>hard</span></div>
     <label for="note">Tuning <span id="noteV"></span></label>
-    <input id="note" type="range" min="45" max="95" step="0.5" value="61">
+    <input id="note" type="range" min="45" max="95" step="0.5" value="53.5">
     <div class="ends"><span>slack</span><span>tight</span></div>
     <label for="damp">Damping <span id="dampV"></span></label>
-    <input id="damp" type="range" min="0" max="60" step="1" value="7">
+    <input id="damp" type="range" min="0" max="60" step="1" value="16">
     <div class="ends"><span>open</span><span>a pillow in it</span></div>
     <label for="mic">Microphones <span id="micV"></span></label>
     <input id="mic" type="range" min="0" max="1" step="0.05" value="0.5">
     <div class="ends"><span>outside</span><span>inside, by the beater</span></div>
     <label for="drive">Drive <span id="driveV"></span></label>
-    <input id="drive" type="range" min="0" max="8" step="0.5" value="4">
+    <input id="drive" type="range" min="0" max="8" step="0.5" value="7">
     <div class="ends"><span>none</span><span>hard</span></div>
     <div class="seg"><button id="asrec">As recorded</button><button id="house">Low and damped</button></div>
     <p id="kickRead" class="note" style="margin-bottom:0"></p>
@@ -197,7 +197,7 @@ function kickBoth(o, sr) {
 function makeModelKick(sr, K) { const b = kickBoth({ v0: K.hit, tune: (K.note / 83.4) * (K.note / 83.4), damp: K.damp, dur: 1.0 }, sr), p = b.out, x = new Float32Array(p.length); const g = K.drive || 0, th = g ? Math.tanh(g) : 1, mi = K.mic || 0; for (let i = 0; i < p.length; i++) { const v = (1 - mi) * p[i] / KICK.ref + mi * b.inn[i] / KICK.refIn; x[i] = 0.9 * (g ? Math.tanh(g * v) / th : v); } return fadeEnd(x, sr, 20); }
 
 // ---- the player ----
-const S = { bars: 32, lean: 1, walk: true, drop: true, tempo: 126, solo: false, model: true, hit: 7, note: 61, damp: 7, mic: 0.5, drive: 4 };
+const S = { bars: 32, lean: 1, walk: true, drop: true, tempo: 126, solo: false, model: true, hit: 6.5, note: 53.5, damp: 16, mic: 0.5, drive: 7 };
 let ctx = null, bufs = null, nodes = null, timer = null, playing = false;
 let k = 0, nextT = 0, leanNow = 1, pendingBars = 0;
 const shown = []; // what to draw and when: [time, k, bars, lean]
@@ -278,7 +278,7 @@ for (const id of ['hit', 'note', 'damp', 'mic', 'drive']) { $(id).oninput = (e) 
 $('model').onchange = (e) => { S.model = e.target.checked; };
 $('solo').onchange = (e) => { S.solo = e.target.checked; if (ctx) { nodes.hats.gain.setTargetAtTime(S.solo ? 0 : 0.20, ctx.currentTime, 0.02); nodes.bass.gain.setTargetAtTime(S.solo ? 0 : 0.42, ctx.currentTime, 0.02); } };
 $('asrec').onclick = () => kickSet(3, 83.4, 0, 0, 0);
-$('house').onclick = () => kickSet(7, 61, 7, 0.5, 4);
+$('house').onclick = () => kickSet(6.5, 53.5, 16, 0.5, 7);
 labels(); kickLabels(); requestAnimationFrame(draw);
 window.BeatSketch = { leanAt, stepPlan, HAT, RIFF, S, kickRender, kickBoth, bessel, state: () => ({ playing, k, t: ctx && ctx.currentTime, rate: ctx && ctx.sampleRate, shown: shown.length }), peak: () => { if (!ctx) return 0; if (!nodes.an) { nodes.an = ctx.createAnalyser(); nodes.out.connect(nodes.an); } const d = new Float32Array(2048); nodes.an.getFloatTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); return m; } };
 </script>
