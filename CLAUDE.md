@@ -778,8 +778,17 @@ instrument: the invariants and the tests do not cover them, and nothing in them 
     agrees with the reference to -100 dB; the page agrees with the reference to -116 dB in
     Chrome and WebKit; inputs 5 % wrong are told apart. These are not in `tests/run_all.py`.
   - Knobs: Hit (beater speed), Tuning (both tensions), Damping (a loss added to both skins).
-    "Low and damped" (55 Hz, hard) is my guess at what the owner's house music wants; there
-    the pitch falls from about 69 Hz in a tenth of a second. Unheard when written.
+  - The owner heard it on 2026-12-18 on his phone (the drum is worked out there in about 50 ms).
+    It "lacks the characteristic punchiness of an EDM kick like we expected"; hit 6 to 7 m/s,
+    61 Hz at rest and a ring of about 0.46 s "get it in the ballpark". "Low and damped" is now
+    that setting. Measured against the made-up kick he compared it with: the peaks are alike,
+    but the model's body is 5 dB lower from 10 to 50 ms and 12 dB lower from 50 to 150 ms (the
+    made-up kick is a slow decay pressed through tanh), and the model peaks 6 ms after its
+    onset where the made-up one peaks at once with a sweep down from 500 Hz. A harder beater
+    (tried in the reference, with 36 modes) brightens only what is above 1 kHz and needs finer
+    time steps; it does not move the peak, because the model's microphone listens to the far
+    skin. So a Drive knob was added, which is the studio's doing and not the drum's: tanh on
+    the finished hit. Drive 6 brings the body to the made-up kick's level.
 
 ## Recordings
 
