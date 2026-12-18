@@ -789,6 +789,21 @@ instrument: the invariants and the tests do not cover them, and nothing in them 
     time steps; it does not move the peak, because the model's microphone listens to the far
     skin. So a Drive knob was added, which is the studio's doing and not the drum's: tanh on
     the finished hit. Drive 6 brings the body to the made-up kick's level.
+  - With Drive he heard it "way closer" ("hmm punchy indeed"), and agreed a microphone inside
+    the drum was the right answer for the attack. Built the same day (`insideTaps()`,
+    `kickBoth()`; `inside()` in the reference): a point on the axis 5 cm inside the batter.
+    Rayleigh's integral over the skin, ring by ring; because r dr / R = dR it becomes rho c
+    times the skin's acceleration summed over the delays at which each ring is heard, one
+    short filter for each round mode, plus the boxed air's pressure. Left out: the far skin
+    and the shell as heard from inside. It peaks 1.4 ms after the onset where the outside
+    microphone peaks at 6.4 ms, and holds far more between 250 Hz and 5 kHz. The Microphones
+    knob blends the two, each scaled to the same peak on the reference hit. The check's second
+    version works the inside microphone out by splines in time and Gauss's rule over the skin
+    and agrees to -44 dB or better; that pass line was set at -40 before the first run, because
+    the one-sample filter dulls the top by about 2 % at 5 kHz. The page agrees with the
+    reference to -116 dB at both microphones. The page now opens on his setting with half
+    inside and Drive 4: body within 2 dB of the made-up kick for the first 50 ms and 6 dB
+    under it from 50 to 150 ms; peak at 3.7 ms. Unheard when written.
 
 ## Recordings
 

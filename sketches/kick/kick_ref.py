@@ -17,6 +17,7 @@ DEFAULT = dict(
     mB=0.10, KB=2.0e9, pB=2.5,  # beater: 100 g (chosen; the soft hits' dip to 80 Hz agrees with it and not with 250 g), felt stiffness and power chosen
     bB=0.025, r0=0.03,          # beater's contact radius and its distance from the centre: chosen
     v0=3.0,                     # beater speed m/s
+    zin=0.05,                   # the inside microphone: on the axis, this far from the batter skin (chosen)
     d=0.10, w11=0.0095,         # microphone: 10 cm in front of the resonant skin (chosen); share of the one-diameter mode (fitted: 16 dB under the note)
     sr=48000, over=1, dur=1.0)  # steps at 48 kHz differ from 192 kHz at -101 dB
 def setup(P):
@@ -54,17 +55,32 @@ def render(P, want_state=False):
     out = np.zeros(steps // P['over']); st = dict(T=[], F=[], w=[], Ab=[], Ar=[], a11=[])
     def f(y):
         r = acc(y); dy = np.empty_like(y); dy[:n] = y[n:]; dy[n:n + N] = r[0]; dy[n + N:n + 2 * N] = r[1]; dy[n + 2 * N] = r[2]; dy[n + 2 * N + 1] = r[3]; return dy, r
+    AB = np.zeros((steps // P['over'], N)); Us = np.zeros(steps // P['over'])
     Abs = np.zeros(steps // P['over']); Ars = np.zeros_like(Abs); A11 = np.zeros_like(Abs); Ts = np.zeros_like(Abs); Fs = np.zeros_like(Abs); Ws = np.zeros_like(Abs)
     for i in range(steps):
         k1, r = f(y)
         if i % P['over'] == 0:
             m = i // P['over']
-            if m < len(Abs): Abs[m], Ars[m], A11[m], Ts[m], Fs[m], Ws[m] = r[4], r[5], r[2], r[7], r[6], (cn * y[:N]).sum() + c11 * y[2 * N]
+            if m < len(Abs): Abs[m], Ars[m], A11[m], Ts[m], Fs[m], Ws[m] = r[4], r[5], r[2], r[7], r[6], (cn * y[:N]).sum() + c11 * y[2 * N]; AB[m] = r[0]; Us[m] = (Vn * (y[:N] - y[N:2 * N])).sum()
         k2_, _ = f(y + 0.5 * dt * k1); k3, _ = f(y + 0.5 * dt * k2_); k4, _ = f(y + dt * k3)
         y = y + dt / 6 * (k1 + 2 * k2_ + 2 * k3 + k4)
     db = P['d'] + P['L'] + P['a']; lag = int(round((db - P['d']) / C * P['sr']))
     p = RHO / (4 * np.pi) * (Ars / P['d'] - np.concatenate([np.zeros(lag), Abs[:len(Abs) - lag]]) / db) + P['w11'] * A11
-    return (p, dict(T=Ts, F=Fs, w=Ws, Ab=Abs, Ar=Ars, a11=A11)) if want_state else p
+    if not want_state: return p
+    return p, dict(T=Ts, F=Fs, w=Ws, Ab=Abs, Ar=Ars, a11=A11, pin=inside(P, S, AB, Us))
+def inside_taps(P, S):
+    """The batter heard from a point on its axis inside the drum. Rayleigh's integral over the skin, ring by ring: a ring
+    at radius r is R = sqrt(r^2 + z^2) away, and r dr / R = dR, so the pressure is rho c times the skin's acceleration
+    summed over the delays at which each ring is heard. One short filter for each round mode; the travel time z / c is dropped."""
+    z, a, sr = P['zin'], P['a'], P['sr']; step = C / sr; M = int(np.ceil((np.sqrt(a * a + z * z) - z) / step + 0.5)) + 1; H = np.zeros((P['N'], M)); sub = 16
+    for m in range(M):
+        R = z + (m - 0.5 + (np.arange(sub) + 0.5) / sub) * step; ok = (R >= z) & (R <= np.sqrt(a * a + z * z))
+        if ok.any(): H[:, m] = RHO * C / sr * (j0(np.outer(S['j'] / a, np.sqrt(np.maximum(R[ok] ** 2 - z * z, 0)))).sum(axis=1) / sub)
+    return H
+def inside(P, S, AB, Us):
+    H = inside_taps(P, S); out = np.zeros(len(AB))
+    for n in range(P['N']): out += np.convolve(AB[:, n], H[n])[:len(AB)]
+    return out + S['ka'] * Us            # and the boxed air, squeezed when the skins close on each other
 def losses(P, t_note=0.87, t_breath=0.40):
     """Set the two air losses so the note rings t_note and the squeezing mode t_breath (to -60 dB), by a small search on the linear system."""
     from scipy.optimize import fsolve
