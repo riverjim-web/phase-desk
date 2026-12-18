@@ -20,6 +20,7 @@ src/engine.js     model (patch, presets, scales) and the audio engine, the long 
 src/chart.js      chart recorder: offline render, constant-Q analysis, the spectrogram picture
 src/ui.js         interface: faders, knobs, VU needles, reel canvas, transport, chart button
 calibration/      the instruments against recordings: measuring and fitting scripts, the measurements, the solver for the cuts, `roomlines.py` for recordings made in a ringing room
+sketches/         rough trials served beside the page but not linked from it and not part of it (see "Sketches")
 tests/            offline audio tests and a touch test (see below); `draw_chart.py` draws a preset's spectrogram to a file; `webkit_check.py` tries the long loop in WebKit
 ```
 
@@ -531,7 +532,7 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
   way I could put it", and then: "clickier is definitely closer to wood I think, the drip
   quality is mostly or totally gone." Note that the recorded soft hits are
   purer still than the model: a real block struck softly is nearly one tone too.
-  Before measuring I wrote down five guesses (the owner's notes hold them). The one I did not
+  Before measuring I wrote down five guesses (my own notes hold them, outside the repo). The one I did not
   know to make was that the recordings had a reverb on them.
   What the recordings showed (`calibration/woodblock.py`, `vcsl_woodblock.json`):
   - The note: 1393 Hz in the median (1337 to 1419 over the hits). It rings 46 ms read in a wide
@@ -721,6 +722,24 @@ to `test_level.py`. When touching timing, add a patch to `test_timing.py`.
 - **Gears:** tempo jumps by simple ratios (3:2, 4:3) on the bar line.
 - Resume automatically after a host suspension.
 - Share a patch through the URL, or remember the last patch in `localStorage`.
+
+## Sketches
+
+`sketches/` holds rough trials that Pages serves but nothing links to. They are not the
+instrument: the invariants and the tests do not cover them, and nothing in them is measured.
+
+- `sketches/beat.html` (2026-12-18): a trial for a rhythm machine. The owner's own shelved idea
+  from 2026-12-11 was "something rhythmic", alongside the house music he listens to. The rule
+  tried here was my proposal: the kick never moves, the hats lean away from it and come back,
+  and a bass riff shifts a sixteenth at a time, all home on the first beat of each round. Four
+  rendered trials came first (kept outside the repo); by the owner's ear a hat drifting a whole
+  lap alone felt awkward where it ran early, hats that step on the grid were "nice" but
+  conventional, and hats that lean late by a sixteenth and return were best ("a modicum of
+  awkwardness ... that registers as something slightly more interesting and resolves"). This is
+  a sway, not a lap: a cousin of phasing. The page has sliders for the lean (early or late), the
+  bars to home, tempo, the walking bass and the kick's drop. All of its sounds were made up by
+  hand. It runs without page errors in Chrome and in Playwright's WebKit.
+  This is not "the beat desk" listed under ideas, which is about bars tuned to beat in pitch.
 
 ## Recordings
 
