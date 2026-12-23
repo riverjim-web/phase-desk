@@ -809,6 +809,70 @@ instrument: the invariants and the tests do not cover them, and nothing in them 
     inside, Drive 7. "Maybe more 'bouncy' compared to the non modeled punch." The page opens on
     that and "Low and damped" gives it.
 
+- **The hi-hat in that page is modelled** (2026-12-22 and 23; `HATLIB()` in `sketches/beat.html`, whose
+  source is `sketches/hat/hatlib.js`; the same equations in `sketches/hat/hat_ref.py`, which labels
+  every number). I asked for the hats when the owner offered to let me build, and said beforehand
+  that a cymbal was the hardest thing I had tried.
+  *What it is.* One thin flat bronze disc with a free edge, 14 inches across. Every mode up to
+  20 kHz is found from the plate equation: for each number of nodal diameters, the roots of the
+  free edge's two conditions in Bessel functions J and I (1,935 modes with twins from 981
+  shapes; the first few agree with Leissa's table and the count with the plate formula). Twins
+  are split by about 0.4 % and turned to a random angle, as an imperfect disc's are. A stick's
+  tip is a mass on a Hertz spring; tip and modes are stepped together by Runge-Kutta at 768 kHz
+  for 2 ms. The listener is a point 60 cm away, 50 degrees off the axis, by Rayleigh's integral:
+  each mode has a short filter (its shape sorted by distance, at 192 kHz). While the stick is on,
+  and for a moment after, each mode's acceleration goes through its whole filter; once every mode
+  rings freely the filter is one gain and delay and the rest is closed form. A real cymbal has no
+  wall round it, so near the rim each patch is heard with its mirror image in the rim, sign
+  reversed, fading over 3 cm.
+  *Recordings.* The same CC0 kit's hi-hat (Virtuosity Drums; the owner said yes; 152 files,
+  52 MB, in `../phase-desk-recordings/virtuosity_drums/hh`): closed, half open, three-quarters,
+  open, pedal and splash, four loudnesses, overheads and the snare microphone. What they showed:
+  - A hit is a tick about 3 ms long and a ring 10 to 13 dB under it. Open and closed hits are the
+    same for the first 3 ms; only the ring differs (seconds when open, about 0.3 s closed).
+  - In the tail of an open hit 95 % of the power sits in separate tones, about 95 of them per
+    kHz, level from 400 Hz to 6 kHz. (Counted as peaks 13 dB above the running median of the
+    spectrum; shaped noise gives none. My first way of counting, by prominence, was worthless:
+    noise gave nearly as many.)
+  - Open: 1 to 2 kHz rings 5 to 9 s, 4 to 8 kHz 2 to 4 s, above 12 kHz about 1 s.
+  - Half open: the sound builds for 30 to 60 ms and then every band dies at one rate. The two
+    cymbals rattling, I take it. Not modelled.
+  I wrote eight guesses first, ranked from 90 % to 25 % as Sym advised: the four ranked highest
+  held (one of them badly framed), the lowest was false. My own notes hold them.
+  *Fitted:* thickness 0.5 mm, together with the 3 cm of the rim's image, to the ring's level
+  against the tick above 1.4 kHz (a real top is thick at the bell and thin at the rim and weighs
+  about twice this disc; 0.5 mm also gives 93 tones per kHz, but two discs of 1 mm would too);
+  the stick's tip, 0.7 g and Hertz stiffness 8e7, and its place 1.2 cm from the rim, to the
+  closed hit's spectrum above 2 kHz; the open ring's loss; the pedal's loss (22 a second on every
+  mode at Pedal 1: 0.3 s); and two numbers for the held rim, next.
+  *The held rim, a stand-in.* A real closed hat is two cymbals pressed together at the rim, and
+  it rings louder against its tick than an open one does. That clash is not modelled. In its
+  place, while the pedal is down each mode adds sound in proportion to the square root of its
+  energy, at a random phase (`rim` 3.5, rising as frequency to the power `rimq` 0.6). So the
+  closed hat's tones are the disc's own and their loudness is borrowed from the recording.
+  *How close.* Measured as the recordings were (`hat_early.py`): open hits within about 5 dB in
+  every band from 1.4 kHz and every window after the first few ms; closed hits within about 3 dB
+  from 700 Hz. Below 700 Hz the model is 10 to 25 dB too weak: a flat disc has none of a real
+  cymbal's low clang. Brightness rises with loudness more than recorded.
+  *Three things I got wrong on the way:* a listener with one gain a mode has no tick at all (the
+  tick is modes being pushed at pitches far above their own, and needs the whole filter); my
+  first way of hearing the disc's back made the ring louder than the blow; and I told the owner
+  that two measurements both pointed to 0.5 mm when one of them is a fit of two numbers.
+  *Checks* (`sketches/hat/`, not in `tests/run_all.py`): the page's Bessel functions against
+  scipy to 3e-16; the page's modes, masses and filters against the reference to 1e-13; whole
+  hits, page against reference, -136 dB in Chrome and WebKit; a hit 5 % too hard is told apart;
+  the reference against itself with its grids doubled, -32 to -41 dB (so the grids are coarse
+  but adequate), and with its time step halved, -70 dB; the listener's gain against a direct
+  sum on a finer grid, within 0.3 dB to 16 kHz. There is no second, independently written
+  version of the whole model, as the kick has.
+  *In the page.* The disc is solved in a worker when the page opens (1.6 s in Chrome here, 4 s
+  in WebKit; unmeasured on a phone), then four hits are made: three closed at different
+  strengths and one open. Stick scales the blows, Pedal sets the closed ring, and a closed hat
+  that follows an open one shuts it. Without a worker the same work is done on the page's thread.
+  The owner heard two files of the reference before it went in: first "Not quite metallic, a bit
+  too clicky" (the closed ring was then 6 to 12 dB short), then, with the held rim's term, "more
+  metallic now ... in sequence at the end. They sound close." Unheard in the page when written.
+
 ## Recordings
 
 Recordings the instruments are measured against live in `../phase-desk-recordings/` (outside
