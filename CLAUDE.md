@@ -865,9 +865,12 @@ instrument: the invariants and the tests do not cover them, and nothing in them 
   but adequate), and with its time step halved, -70 dB; the listener's gain against a direct
   sum on a finer grid, within 0.3 dB to 16 kHz. There is no second, independently written
   version of the whole model, as the kick has.
-  *In the page.* The disc is solved in a worker when the page opens (1.6 s in Chrome here, 4 s
-  in WebKit; unmeasured on a phone), then four hits are made: three closed at different
-  strengths and one open. Stick scales the blows, Pedal sets the closed ring, and a closed hat
+  *In the page.* The disc is solved in a worker (1.6 s in Chrome here, 4 s in WebKit; on the
+  owner's iPhone "no more than 20-30 seconds"), then four hits are made: three closed at
+  different strengths and one open. Because of that wait the finished hits are kept in the
+  browser's IndexedDB on the device, keyed by a hash of the model's text and by Stick and Pedal,
+  the twelve latest settings: on a later visit they come back at once and no worker is started
+  until a setting is asked for that has not been heard before (the owner asked for this). Stick scales the blows, Pedal sets the closed ring, and a closed hat
   that follows an open one shuts it. Without a worker the same work is done on the page's thread.
   The owner heard two files of the reference before it went in: first "Not quite metallic, a bit
   too clicky" (the closed ring was then 6 to 12 dB short), then, with the held rim's term, "more
