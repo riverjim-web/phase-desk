@@ -267,7 +267,11 @@ does; the engine holds the side chain:
   (invariant 1; `test_loop.py` L1 and the null test).
 - The chart recorder draws what comes back from the tape in its own ink (`loop`).
 - Time Lag (kalimbas into slow tape, nine notes long against a loop of twelve) and Rounds
-  (claves answered three notes later) are the presets.
+  (claves answered three notes later) are the presets. Lantern was added on 2026-12-25, made on
+  a turn the owner gave me as a gift and meant for the other minds he works with: a kalimba and
+  a slow vibraphone, nine places in the round with the fifth left empty, and a loop twelve notes
+  long, so that what comes back from the tape (the note three places earlier) is what sounds in
+  the empty place. That is by arithmetic; nobody had heard it when this was written.
 Not modelled: the tape's speed wavering. The browser's delay reads between samples in a
 straight line, which would dull the highs by an amount of its own if the delay were kept moving,
 so wow and flutter were left out and the delay sits on whole samples.

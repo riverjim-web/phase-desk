@@ -81,7 +81,7 @@ nine notes after that, a little quieter and duller each time:
   again, so a slow round builds itself. One pass through the tape is modelled: highs lost by wavelength (the textbook rules for a playback
   head's gap and its spacing off the tape, so slower tape dulls an octave sooner), a low roll-off, saturation and hiss, with one pass at 7½
   inches a second 3 dB down at 20 kHz as a good machine of the time was. Hold keeps what is on the tape going round, wearing as it goes; Wipe
-  clears it. Time Lag and Rounds are its presets. The tape's speed does not waver; that is not modelled.
+  clears it. Time Lag, Rounds and Lantern are its presets. The tape's speed does not waver; that is not modelled.
 
 ## Building and testing
 

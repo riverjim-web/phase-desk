@@ -217,6 +217,19 @@ const PRESETS = {
     result: RES({ mute: false, level: -12, oct: 1, inst: 'vibraphone', tone: 0.53, spot: 'center', decay: 1.2, send: 0.35 }),
     master: { level: 0, roomSize: 2.2, roomDamp: 0.45 },
   },
+  // a kalimba and a slow vibraphone over the long loop: nine places in the round and the fifth left empty, so that what comes back from the tape is what is heard there
+  lantern: {
+    tempo: 88, root: 60, scale: 'majPent', pattern: [0, 4, 2, 5, null, 3, 6, 1, 4], mode: 'gradual', holdRounds: 4, varispeed: 0, tape: false, breathe: 0,
+    voices: [
+      V({ on: true, drift: 0, pan: -0.35, level: 0, inst: 'kalimba', tone: 0.7, decay: 2.4, send: 0.2, loop: 0.7 }),
+      V({ on: true, drift: 45, pan: 0.35, level: -1, inst: 'vibraphone', tone: 0.4, spot: 'off', motor: 3.5, decay: 2.6, send: 0.25, loop: 0.7 }),
+      V({ drift: 60, oct: -1, pan: 0, level: -4, inst: 'marimba', tone: 0.33, spot: 'off', decay: 2, send: 0.3, loop: 0 }),
+      V({ drift: 30, oct: 1, pan: 0.1, level: -6, inst: 'kalimba', tone: 0.8, decay: 1.6, send: 0.25, loop: 0.5 }),
+    ],
+    result: RES({ mute: true, level: -12, oct: 1, inst: 'vibraphone', tone: 0.5, spot: 'center', decay: 1.2, send: 0.35 }),
+    master: { level: -6, roomSize: 2.4, roomDamp: 0.5 },
+    loop: { on: true, len: 12, back: 0.7, speed: 3.75, level: -4, hold: false, hiss: true },
+  },
   // two tape machines: the loop runs a minor third slow, and the drifting voice is sharp by its own speed
   machines: {
     tempo: 132, root: 62, scale: 'majPent', pattern: [0, 2, 4, 3, 5, 2, 6, 4], mode: 'gradual', holdRounds: 4, varispeed: -3, tape: true, breathe: 0,
